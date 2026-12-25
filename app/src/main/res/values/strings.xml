@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">Coimax</string>
+    <string name="brand_tagline">Smart points plans &amp; trading</string>
+    <string name="cd_brand_logo">Coimax Logo</string>
+    <string name="cd_notifications">Notifications</string>
+    <string name="cd_toggle_balance">Toggle balance visibility</string>
+    <string name="cd_back">Go back</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_support">Telegram Support</string>
+    <string name="cd_profile_avatar">Profile picture</string>
+    <string name="cd_plan_coin">Plan coin badge</string>
+    <string name="cd_upi_qr">UPI payment QR code</string>
+    <string name="cd_trade_chart">Live price chart</string>
+    <string name="cd_admin_panel">Admin panel</string>
+    <string name="cd_copy">Copy</string>
+    <string name="cd_edit_name">Edit display name</string>
+    <string name="cd_decrease_qty">Decrease quantity</string>
+    <string name="cd_increase_qty">Increase quantity</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_plans">Plans</string>
+    <string name="nav_scratch">Scratch</string>
+    <string name="nav_team">Team</string>
+    <string name="nav_profile">My</string>
+    <string name="admin_footer_label">Admin Panel</string>
+    <string name="preview_badge">Local Preview · Connect Supabase</string>
+    <string name="supabase_connected_badge">Supabase Live Connected</string>
+</resources>

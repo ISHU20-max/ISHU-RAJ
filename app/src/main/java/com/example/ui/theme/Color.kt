@@ -1,0 +1,53 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Coimax Oceanic Fintech Palette
+val NavyDeep = Color(0xFF021530)
+val NavyMid = Color(0xFF04204D)
+val Sapphire = Color(0xFF0A4A85)
+val OceanBlue = Color(0xFF075985)
+val SkyPrimary = Color(0xFF0284C7)
+val SkyBright = Color(0xFF0EA5E9)
+val CyanGlow = Color(0xFF7DD3FC)
+val IceBlue = Color(0xFFE0F2FE)
+val IceTint = Color(0xFFE8F4FC)
+val MistBgTop = Color(0xFFDBEAFE)
+val MistBgBottom = Color(0xFFF0F7FF)
+
+val GoldAccent = Color(0xFFF59E0B)
+val GoldLight = Color(0xFFFBBF24)
+val GoldDeep = Color(0xFFB45309)
+val GoldSoftBg = Color(0xFFFEF3C7)
+val GoldSoftBgEnd = Color(0xFFFDE68A)
+val GoldTextDark = Color(0xFF92400E)
+
+val SuccessGreen = Color(0xFF059669)
+val SuccessBright = Color(0xFF10B981)
+val SuccessSoft = Color(0xFFD1FAE5)
+val SuccessSoftEnd = Color(0xFFA7F3D0)
+
+val DangerRed = Color(0xFFDC2626)
+val DangerBright = Color(0xFFEF4444)
+val DangerSoft = Color(0xFFFEE2E2)
+val DangerSoftEnd = Color(0xFFFECACA)
+
+val TextPrimary = Color(0xFF0B1E3D)
+val TextSecondary = Color(0xFF475569)
+val TextMuted = Color(0xFF64748B)
+val TextSubtle = Color(0xFF94A3B8)
+val BorderSoft = Color(0xFFBAE6FD)
+val DividerLight = Color(0xFFE2E8F0)
+val SurfaceWhite = Color(0xFFFFFFFF)
+val GlassWhite = Color(0xBDFFFFFF)
+val LiquidGlassTop = Color(0xDBFFFFFF)
+val LiquidGlassBottom = Color(0x96FFFFFF)
+val LiquidGlassBorderTop = Color(0xF0FFFFFF)
+val LiquidGlassBorderBottom = Color(0x667DD3FC)
+val LiquidGlassSheen = Color(0x4DFFFFFF)
+val LiquidNavTop = Color(0xCCFFFFFF)
+val LiquidNavBottom = Color(0x96FFFFFF)
+val LiquidOrbAqua = Color(0xFF7DD3FC)
+val LiquidOrbSky = Color(0xFF38BDF8)
+val LiquidOrbMist = Color(0xFFA5B4FC)
+val InputBg = Color(0xCCF8FBFF)

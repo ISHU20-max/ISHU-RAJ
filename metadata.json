@@ -1,0 +1,6 @@
+{
+  "name": "Coimax",
+  "description": "Points-based investment plans, daily scratch rewards, coin trading, wallet requests, and built-in admin panel ready for Supabase backend integration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
