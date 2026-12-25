@@ -28,7 +28,7 @@ jobs:
       - name: Install Android SDK 37 & Build Tools
         run: |
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platforms;android-37" "build-tools;37.0.0" || sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+          sdkmanager "platform-tools" "build-tools;37.0.0" "platforms;android-37" || true
 
       - name: Prepare Gradle & debug signing keystore
         run: |
@@ -62,6 +62,9 @@ jobs:
 
       - name: Build Universal APK (Debug)
         run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Verify APK output
+        run: ls -lh app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload Coimax APK Artifact
         uses: actions/upload-artifact@v4
