@@ -21,12 +21,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -49,7 +50,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AuthStep
-import com.example.data.model.BackendMode
 import com.example.ui.CoimaxUiState
 import com.example.ui.components.BackendStatusChip
 import com.example.ui.components.CoimaxLogo
@@ -72,18 +72,16 @@ import kotlinx.coroutines.delay
 fun AuthScreen(
   state: CoimaxUiState,
   onStepChange: (AuthStep) -> Unit,
-  onSignIn: (String, String) -> Unit,
+  onSignIn: (String, String, Boolean) -> Unit,
   onSignUp: (String, String, String, String) -> Unit,
   onVerifyOtp: (String) -> Unit,
   onResendOtp: () -> Unit,
-  onResetPassword: (String, String) -> Unit,
+  onSendForgotOtp: (String) -> Unit,
+  onConfirmForgotOtp: (String, String, String) -> Unit,
 ) {
   Box(
-    modifier =
-      Modifier.fillMaxSize()
-        .background(Brush.linearGradient(listOf(NavyDeep, Sapphire, SkyBright))),
+    modifier = Modifier.fillMaxSize().background(Brush.linearGradient(listOf(NavyDeep, Sapphire, SkyBright))),
   ) {
-    // Decorative ambient glows
     Canvas(modifier = Modifier.fillMaxSize()) {
       drawCircle(
         brush = Brush.radialGradient(listOf(SkyBright.copy(alpha = 0.25f), SkyBright.copy(alpha = 0f))),
@@ -98,11 +96,7 @@ fun AuthScreen(
     }
 
     Column(
-      modifier =
-        Modifier.fillMaxSize()
-          .safeDrawingPadding()
-          .verticalScroll(rememberScrollState())
-          .padding(20.dp),
+      modifier = Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center,
     ) {
@@ -111,27 +105,27 @@ fun AuthScreen(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-          CoimaxLogo(size = 76.dp)
+          CoimaxLogo(size = 76.dp, logoUrl = state.config.appLogoUrl)
           Spacer(Modifier.height(12.dp))
           Text(
-            text =
-              when (state.authStep) {
-                AuthStep.Login -> "Coimax"
-                AuthStep.SignUp -> "Create Account"
-                is AuthStep.OtpVerify -> "Verify OTP"
-                AuthStep.ForgotPassword -> "Reset Password"
-              },
+            text = when (state.authStep) {
+              AuthStep.Login -> state.config.appName.ifBlank { "Coimax" }
+              AuthStep.SignUp -> "Create Account"
+              is AuthStep.OtpVerify -> "Verify OTP"
+              AuthStep.ForgotPassword -> "Forgot Password"
+              is AuthStep.ResetPasswordOtp -> "Enter Reset OTP"
+            },
             style = MaterialTheme.typography.headlineMedium,
             color = NavyMid,
           )
           Text(
-            text =
-              when (state.authStep) {
-                AuthStep.Login -> "Welcome back to your points hub"
-                AuthStep.SignUp -> "Join Coimax in seconds"
-                is AuthStep.OtpVerify -> "Enter the 6-digit code sent to ${state.authStep.destination}"
-                AuthStep.ForgotPassword -> "Enter your registered mobile or email"
-              },
+            text = when (state.authStep) {
+              AuthStep.Login -> "Welcome back! Sign in to continue"
+              AuthStep.SignUp -> "Join ${state.config.appName.ifBlank { "Coimax" }} in seconds"
+              is AuthStep.OtpVerify -> "Enter the 6-digit code sent to ${state.authStep.destination}"
+              AuthStep.ForgotPassword -> "We'll send a 6-digit OTP to your email (no browser needed)"
+              is AuthStep.ResetPasswordOtp -> "Enter OTP sent to ${state.authStep.email} & set a new password"
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = TextMuted,
             textAlign = TextAlign.Center,
@@ -144,7 +138,14 @@ fun AuthScreen(
             AuthStep.Login -> LoginForm(state, onSignIn, onStepChange)
             AuthStep.SignUp -> SignUpForm(state, onSignUp, onStepChange)
             is AuthStep.OtpVerify -> OtpForm(state, onVerifyOtp, onResendOtp) { onStepChange(AuthStep.Login) }
-            AuthStep.ForgotPassword -> ForgotForm(state, onResetPassword) { onStepChange(AuthStep.Login) }
+            AuthStep.ForgotPassword -> ForgotEmailForm(state, onSendForgotOtp) { onStepChange(AuthStep.Login) }
+            is AuthStep.ResetPasswordOtp -> ResetOtpForm(
+              state = state,
+              email = step.email,
+              onConfirm = onConfirmForgotOtp,
+              onResend = { onSendForgotOtp(step.email) },
+              onBack = { onStepChange(AuthStep.Login) },
+            )
           }
         }
       }
@@ -171,26 +172,24 @@ private fun AuthField(
     singleLine = true,
     visualTransformation = if (isPassword && !visible) PasswordVisualTransformation() else VisualTransformation.None,
     keyboardOptions = KeyboardOptions(keyboardType = if (isPassword) KeyboardType.Password else keyboardType),
-    trailingIcon =
-      if (isPassword) {
-        {
-          IconButton(onClick = { visible = !visible }) {
-            Icon(
-              imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-              contentDescription = if (visible) "Hide password" else "Show password",
-              tint = TextMuted,
-            )
-          }
+    trailingIcon = if (isPassword) {
+      {
+        IconButton(onClick = { visible = !visible }) {
+          Icon(
+            imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+            contentDescription = if (visible) "Hide password" else "Show password",
+            tint = TextMuted,
+          )
         }
-      } else null,
+      }
+    } else null,
     shape = RoundedCornerShape(14.dp),
-    colors =
-      OutlinedTextFieldDefaults.colors(
-        unfocusedContainerColor = InputBg,
-        focusedContainerColor = InputBg,
-        unfocusedBorderColor = BorderSoft,
-        focusedBorderColor = SkyPrimary,
-      ),
+    colors = OutlinedTextFieldDefaults.colors(
+      unfocusedContainerColor = InputBg,
+      focusedContainerColor = InputBg,
+      unfocusedBorderColor = BorderSoft,
+      focusedBorderColor = SkyPrimary,
+    ),
     modifier = Modifier.fillMaxWidth().testTag(testTag),
   )
 }
@@ -198,21 +197,34 @@ private fun AuthField(
 @Composable
 private fun LoginForm(
   state: CoimaxUiState,
-  onSignIn: (String, String) -> Unit,
+  onSignIn: (String, String, Boolean) -> Unit,
   onStepChange: (AuthStep) -> Unit,
 ) {
   var identifier by remember { mutableStateOf("") }
   var password by remember { mutableStateOf("") }
+  var rememberMe by remember(state.rememberMe) { mutableStateOf(state.rememberMe) }
 
-  AuthField(identifier, { identifier = it }, "Mobile / Email", "Enter mobile or email", keyboardType = KeyboardType.Email, testTag = "login_id_input")
+  AuthField(identifier, { identifier = it }, "Email Address", "you@example.com", keyboardType = KeyboardType.Email, testTag = "login_id_input")
   Spacer(Modifier.height(10.dp))
   AuthField(password, { password = it }, "Password", "Enter password", isPassword = true, testTag = "login_password_input")
-  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      modifier = Modifier.minimumInteractiveComponentSize().clickable { rememberMe = !rememberMe }.testTag("remember_me_checkbox"),
+    ) {
+      Checkbox(
+        checked = rememberMe,
+        onCheckedChange = { rememberMe = it },
+        colors = CheckboxDefaults.colors(checkedColor = SkyPrimary),
+      )
+      Text("Remember me", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp), color = NavyMid)
+    }
     Box(
-      modifier =
-        Modifier.minimumInteractiveComponentSize()
-          .clickable { onStepChange(AuthStep.ForgotPassword) }
-          .padding(horizontal = 4.dp, vertical = 6.dp),
+      modifier = Modifier.minimumInteractiveComponentSize().clickable { onStepChange(AuthStep.ForgotPassword) }.padding(horizontal = 4.dp),
       contentAlignment = Alignment.Center,
     ) {
       Text("Forgot Password?", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp), color = SkyPrimary)
@@ -223,17 +235,14 @@ private fun LoginForm(
   GradientButton(
     text = if (state.isBusy) "Signing in..." else "Login",
     enabled = !state.isBusy,
-    onClick = { onSignIn(identifier, password) },
+    onClick = { onSignIn(identifier, password, rememberMe) },
     testTag = "login_submit_button",
   )
   Spacer(Modifier.height(12.dp))
   Row(verticalAlignment = Alignment.CenterVertically) {
     Text("New here? ", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
     Box(
-      modifier =
-        Modifier.minimumInteractiveComponentSize()
-          .clickable { onStepChange(AuthStep.SignUp) }
-          .padding(horizontal = 6.dp),
+      modifier = Modifier.minimumInteractiveComponentSize().clickable { onStepChange(AuthStep.SignUp) }.padding(horizontal = 6.dp),
       contentAlignment = Alignment.Center,
     ) {
       Text("Create Account", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = SkyPrimary)
@@ -252,7 +261,7 @@ private fun SignUpForm(
   var password by remember { mutableStateOf("") }
   var refCode by remember { mutableStateOf("") }
 
-  AuthField(name, { if (it.length <= 24) name = it }, "Full Name", "Your name", testTag = "signup_name_input")
+  AuthField(name, { if (it.length <= 24) name = it }, "Full Name (Permanent)", "Your real name", testTag = "signup_name_input")
   Spacer(Modifier.height(10.dp))
   AuthField(identifier, { identifier = it.trim() }, "Email Address", "you@example.com", keyboardType = KeyboardType.Email, testTag = "signup_id_input")
   Spacer(Modifier.height(10.dp))
@@ -271,10 +280,7 @@ private fun SignUpForm(
   Row(verticalAlignment = Alignment.CenterVertically) {
     Text("Already have an account? ", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
     Box(
-      modifier =
-        Modifier.minimumInteractiveComponentSize()
-          .clickable { onStepChange(AuthStep.Login) }
-          .padding(horizontal = 6.dp),
+      modifier = Modifier.minimumInteractiveComponentSize().clickable { onStepChange(AuthStep.Login) }.padding(horizontal = 6.dp),
       contentAlignment = Alignment.Center,
     ) {
       Text("Login", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = SkyPrimary)
@@ -291,12 +297,8 @@ private fun OtpForm(
 ) {
   var otp by remember { mutableStateOf("") }
   var cooldown by remember { mutableIntStateOf(30) }
-
   LaunchedEffect(cooldown) {
-    if (cooldown > 0) {
-      delay(1_000L)
-      cooldown--
-    }
+    if (cooldown > 0) { delay(1_000L); cooldown-- }
   }
 
   AuthField(otp, { otp = it.filter { c -> c.isDigit() }.take(6) }, "6-Digit OTP", "123456", keyboardType = KeyboardType.Number, testTag = "otp_input")
@@ -311,58 +313,81 @@ private fun OtpForm(
   Spacer(Modifier.height(8.dp))
   Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
     Box(
-      modifier =
-        Modifier.testTag("otp_resend_button")
-          .minimumInteractiveComponentSize()
-          .clickable(enabled = cooldown == 0 && !state.isBusy) {
-            onResendOtp()
-            cooldown = 30
-          }
-          .padding(horizontal = 8.dp),
+      modifier = Modifier.testTag("otp_resend_button").minimumInteractiveComponentSize()
+        .clickable(enabled = cooldown == 0 && !state.isBusy) { onResendOtp(); cooldown = 30 }
+        .padding(horizontal = 8.dp),
       contentAlignment = Alignment.Center,
     ) {
-      Text(
-        text = if (cooldown > 0) "Resend in ${cooldown}s" else "Resend OTP",
-        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-        color = if (cooldown == 0) SkyPrimary else TextMuted,
-      )
+      Text(if (cooldown > 0) "Resend in ${cooldown}s" else "Resend OTP", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = if (cooldown == 0) SkyPrimary else TextMuted)
     }
-    Box(
-      modifier = Modifier.minimumInteractiveComponentSize().clickable(onClick = onBack).padding(horizontal = 8.dp),
-      contentAlignment = Alignment.Center,
-    ) {
+    Box(modifier = Modifier.minimumInteractiveComponentSize().clickable(onClick = onBack).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
       Text("Back to Login", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = TextMuted)
     }
   }
 }
 
 @Composable
-private fun ForgotForm(
+private fun ForgotEmailForm(
   state: CoimaxUiState,
-  onResetPassword: (String, String) -> Unit,
+  onSendOtp: (String) -> Unit,
   onBack: () -> Unit,
 ) {
-  var identifier by remember { mutableStateOf("") }
-  var newPassword by remember { mutableStateOf("") }
-  AuthField(identifier, { identifier = it }, "Mobile / Email", "Registered mobile or email", keyboardType = KeyboardType.Email, testTag = "forgot_id_input")
-  if (state.backendMode == BackendMode.LOCAL_PREVIEW) {
-    Spacer(Modifier.height(10.dp))
-    AuthField(newPassword, { newPassword = it }, "New Password", "Min 8 characters", isPassword = true, testTag = "forgot_password_input")
-  }
+  var email by remember { mutableStateOf("") }
+  AuthField(email, { email = it.trim() }, "Registered Email", "you@example.com", keyboardType = KeyboardType.Email, testTag = "forgot_id_input")
   AuthFeedback(state.authError, state.authInfo)
   Spacer(Modifier.height(10.dp))
   GradientButton(
-    text = if (state.isBusy) "Submitting..." else "Reset Password",
+    text = if (state.isBusy) "Sending OTP..." else "Send 6-Digit OTP",
     enabled = !state.isBusy,
-    onClick = { onResetPassword(identifier, newPassword) },
+    onClick = { onSendOtp(email) },
     testTag = "forgot_submit_button",
   )
   Spacer(Modifier.height(10.dp))
-  Box(
-    modifier = Modifier.minimumInteractiveComponentSize().clickable(onClick = onBack).padding(horizontal = 8.dp),
-    contentAlignment = Alignment.Center,
-  ) {
+  Box(modifier = Modifier.minimumInteractiveComponentSize().clickable(onClick = onBack).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
     Text("Back to Login", style = MaterialTheme.typography.labelLarge, color = SkyPrimary)
+  }
+}
+
+@Composable
+private fun ResetOtpForm(
+  state: CoimaxUiState,
+  email: String,
+  onConfirm: (String, String, String) -> Unit,
+  onResend: () -> Unit,
+  onBack: () -> Unit,
+) {
+  var otp by remember { mutableStateOf("") }
+  var newPassword by remember { mutableStateOf("") }
+  var cooldown by remember { mutableIntStateOf(30) }
+  LaunchedEffect(cooldown) {
+    if (cooldown > 0) { delay(1_000L); cooldown-- }
+  }
+
+  AuthField(otp, { otp = it.filter { c -> c.isDigit() }.take(6) }, "6-Digit OTP Code", "123456", keyboardType = KeyboardType.Number, testTag = "reset_otp_input")
+  Spacer(Modifier.height(10.dp))
+  AuthField(newPassword, { newPassword = it }, "New Password", "Min 8 characters", isPassword = true, testTag = "reset_new_password_input")
+  AuthFeedback(state.authError, state.authInfo)
+  Spacer(Modifier.height(10.dp))
+  GradientButton(
+    text = if (state.isBusy) "Updating..." else "Verify OTP & Save Password",
+    isSuccess = true,
+    enabled = !state.isBusy,
+    onClick = { onConfirm(email, otp, newPassword) },
+    testTag = "reset_confirm_button",
+  )
+  Spacer(Modifier.height(8.dp))
+  Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Box(
+      modifier = Modifier.minimumInteractiveComponentSize()
+        .clickable(enabled = cooldown == 0 && !state.isBusy) { onResend(); cooldown = 30 }
+        .padding(horizontal = 8.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(if (cooldown > 0) "Resend in ${cooldown}s" else "Resend OTP", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = if (cooldown == 0) SkyPrimary else TextMuted)
+    }
+    Box(modifier = Modifier.minimumInteractiveComponentSize().clickable(onClick = onBack).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+      Text("Back to Login", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = TextMuted)
+    }
   }
 }
 

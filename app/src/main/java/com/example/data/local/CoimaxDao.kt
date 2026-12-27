@@ -19,7 +19,23 @@ interface CoimaxDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertConfig(config: ConfigEntity)
 
+  // Catalog Plans
+  @Query("SELECT * FROM plans ORDER BY sortOrder ASC, amount ASC")
+  suspend fun getAllCatalogPlans(): List<PlanEntity>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertCatalogPlan(plan: PlanEntity)
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertCatalogPlans(plans: List<PlanEntity>)
+
+  @Query("DELETE FROM plans WHERE id = :id")
+  suspend fun deleteCatalogPlan(id: String)
+
   // Users
+  @Query("SELECT * FROM users ORDER BY createdAtMs DESC")
+  suspend fun getAllUsers(): List<UserEntity>
+
   @Query("SELECT * FROM users WHERE id = :id LIMIT 1")
   suspend fun getUserById(id: String): UserEntity?
 
@@ -38,9 +54,22 @@ interface CoimaxDao {
   @Update
   suspend fun updateUser(user: UserEntity)
 
-  // Plans
+  // Referrals
+  @Query("SELECT * FROM referral_events WHERE inviterId = :inviterId ORDER BY createdAtMs DESC")
+  suspend fun getReferralsForInviter(inviterId: String): List<ReferralEventEntity>
+
+  @Query("SELECT * FROM referral_events WHERE referredUserId = :referredUserId LIMIT 1")
+  suspend fun getReferralEventByReferredUser(referredUserId: String): ReferralEventEntity?
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertReferralEvent(event: ReferralEventEntity)
+
+  // Active User Plans
   @Query("SELECT * FROM user_plans WHERE userId = :userId ORDER BY startedAtMs DESC")
   suspend fun getPlansForUser(userId: String): List<ActivePlanEntity>
+
+  @Query("SELECT * FROM user_plans ORDER BY startedAtMs DESC")
+  suspend fun getAllActivePlans(): List<ActivePlanEntity>
 
   @Query("SELECT COUNT(*) FROM user_plans")
   suspend fun countAllPlans(): Int
@@ -70,9 +99,6 @@ interface CoimaxDao {
   @Update
   suspend fun updateDeposit(deposit: DepositEntity)
 
-  @Query("SELECT COUNT(*) FROM deposits WHERE userId = :userId AND status = 'approved'")
-  suspend fun countApprovedDepositsForUser(userId: String): Int
-
   // Withdrawals
   @Query("SELECT * FROM withdrawals WHERE userId = :userId ORDER BY createdAtMs DESC")
   suspend fun getWithdrawalsForUser(userId: String): List<WithdrawEntity>
@@ -99,6 +125,9 @@ interface CoimaxDao {
   // Notifications
   @Query("SELECT * FROM notifications WHERE userId = :userId AND createdAtMs >= :sinceMs ORDER BY createdAtMs DESC")
   suspend fun getNotificationsForUser(userId: String, sinceMs: Long): List<NotificationEntity>
+
+  @Query("UPDATE notifications SET isRead = 1 WHERE userId = :userId")
+  suspend fun markAllNotificationsRead(userId: String)
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insertNotification(item: NotificationEntity)

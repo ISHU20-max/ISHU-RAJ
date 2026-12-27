@@ -11,6 +11,11 @@ data class SupabaseSignInBody(
 )
 
 @JsonClass(generateAdapter = true)
+data class SupabaseRefreshBody(
+  @Json(name = "refresh_token") val refreshToken: String,
+)
+
+@JsonClass(generateAdapter = true)
 data class SupabaseSignUpBody(
   val email: String? = null,
   val phone: String? = null,
@@ -25,6 +30,9 @@ data class SupabaseVerifyOtpBody(
   val email: String? = null,
   val phone: String? = null,
 )
+
+@JsonClass(generateAdapter = true)
+data class SupabaseUpdateUserBody(val password: String)
 
 @JsonClass(generateAdapter = true)
 data class SupabaseRecoverBody(val email: String)
@@ -54,15 +62,43 @@ data class SupabaseAuthResponse(
 data class AppConfigDto(
   val id: Int = 1,
   @Json(name = "upi_id") val upiId: String = "9229840449@fam",
+  @Json(name = "app_name") val appName: String? = "Coimax",
+  @Json(name = "app_logo_url") val appLogoUrl: String? = "",
   @Json(name = "trade_price") val tradePrice: Double = 100.0,
+  @Json(name = "trade_mode") val tradeMode: String? = "auto",
   @Json(name = "ref_bonus") val refBonus: Double = 50.0,
   @Json(name = "plan_daily_rate") val planDailyRate: Double = 0.02,
   @Json(name = "plan_days") val planDays: Int = 15,
   @Json(name = "min_dep") val minDep: Double = 100.0,
-  @Json(name = "max_dep") val maxDep: Double = 100_000.0,
+  @Json(name = "max_dep") val maxDep: Double = 1_000_000.0,
   @Json(name = "min_wit") val minWit: Double = 300.0,
-  @Json(name = "max_wit") val maxWit: Double = 100_000.0,
+  @Json(name = "max_wit") val maxWit: Double = 1_000_000.0,
   @Json(name = "support_tg") val supportTg: String = "https://t.me/+9Mj4SLRdtOs4M2E9",
+  @Json(name = "popup_enabled") val popupEnabled: Boolean? = false,
+  @Json(name = "popup_title") val popupTitle: String? = "Welcome to Coimax!",
+  @Json(name = "popup_message") val popupMessage: String? = "",
+  @Json(name = "popup_image_url") val popupImageUrl: String? = "",
+  @Json(name = "popup_seconds") val popupSeconds: Int? = 8,
+  @Json(name = "popup_expires_at") val popupExpiresAt: String? = null,
+  @Json(name = "payout_mode") val payoutMode: String? = "auto",
+  @Json(name = "payout_hour_ist") val payoutHourIst: Int? = 0,
+  @Json(name = "payout_minute_ist") val payoutMinuteIst: Int? = 0,
+)
+
+@JsonClass(generateAdapter = true)
+data class PlanDto(
+  val id: String,
+  val category: String = "invest",
+  val amount: Double,
+  val name: String,
+  @Json(name = "daily_rate") val dailyRate: Double = 0.02,
+  @Json(name = "duration_value") val durationValue: Int = 15,
+  @Json(name = "duration_unit") val durationUnit: String = "day",
+  @Json(name = "duration_seconds") val durationSeconds: Long = 1_296_000L,
+  @Json(name = "image_url") val imageUrl: String? = "",
+  @Json(name = "is_gold") val isGold: Boolean? = false,
+  @Json(name = "sort_order") val sortOrder: Int? = 0,
+  @Json(name = "is_active") val isActive: Boolean? = true,
 )
 
 @JsonClass(generateAdapter = true)
@@ -74,8 +110,20 @@ data class ProfileDto(
   val phone: String? = null,
   val role: String = "user",
   @Json(name = "referral_code") val referralCode: String = "",
+  @Json(name = "referred_by") val referredBy: String? = null,
+  @Json(name = "referral_rewarded") val referralRewarded: Boolean? = false,
   @Json(name = "saved_upi") val savedUpi: String = "",
   @Json(name = "avatar_url") val avatarUrl: String = "",
+)
+
+@JsonClass(generateAdapter = true)
+data class ReferralDto(
+  val id: String,
+  @Json(name = "referred_name") val referredName: String = "Member",
+  @Json(name = "referred_uid") val referredUid: String = "",
+  val rewarded: Boolean = false,
+  @Json(name = "reward_amount") val rewardAmount: Double = 0.0,
+  @Json(name = "created_at") val createdAt: String? = null,
 )
 
 @JsonClass(generateAdapter = true)
@@ -116,6 +164,7 @@ data class LedgerDto(
   val kind: String,
   val amount: Double,
   val note: String = "",
+  val status: String? = null,
   @Json(name = "created_at") val createdAt: String? = null,
 )
 
@@ -123,11 +172,17 @@ data class LedgerDto(
 data class UserPlanDto(
   val id: String,
   @Json(name = "user_id") val userId: String,
+  @Json(name = "plan_id") val planId: String? = null,
+  val category: String? = "invest",
   @Json(name = "plan_amount") val planAmount: Double,
   @Json(name = "plan_name") val planName: String,
   @Json(name = "daily_rate") val dailyRate: Double = 0.02,
   @Json(name = "total_days") val totalDays: Int = 15,
   @Json(name = "days_credited") val daysCredited: Int = 0,
+  @Json(name = "duration_value") val durationValue: Int? = null,
+  @Json(name = "duration_unit") val durationUnit: String? = "day",
+  @Json(name = "duration_seconds") val durationSeconds: Long? = null,
+  @Json(name = "image_url") val imageUrl: String? = "",
   @Json(name = "started_at") val startedAt: String? = null,
 )
 
@@ -136,6 +191,7 @@ data class NotificationDto(
   val id: String,
   @Json(name = "user_id") val userId: String,
   val message: String,
+  @Json(name = "is_read") val isRead: Boolean? = false,
   @Json(name = "created_at") val createdAt: String? = null,
 )
 
@@ -172,6 +228,54 @@ data class AdminUpdateConfigRpc(
 )
 
 @JsonClass(generateAdapter = true)
+data class AdminUpdateConfigV2Rpc(
+  @Json(name = "p_upi_id") val upiId: String,
+  @Json(name = "p_app_name") val appName: String,
+  @Json(name = "p_app_logo_url") val appLogoUrl: String,
+  @Json(name = "p_trade_price") val tradePrice: Double,
+  @Json(name = "p_trade_mode") val tradeMode: String,
+  @Json(name = "p_ref_bonus") val refBonus: Double,
+  @Json(name = "p_plan_daily_rate") val planDailyRate: Double,
+  @Json(name = "p_plan_days") val planDays: Int,
+  @Json(name = "p_min_dep") val minDep: Double,
+  @Json(name = "p_max_dep") val maxDep: Double,
+  @Json(name = "p_min_wit") val minWit: Double,
+  @Json(name = "p_max_wit") val maxWit: Double,
+  @Json(name = "p_support_tg") val supportTg: String,
+  @Json(name = "p_popup_enabled") val popupEnabled: Boolean,
+  @Json(name = "p_popup_title") val popupTitle: String,
+  @Json(name = "p_popup_message") val popupMessage: String,
+  @Json(name = "p_popup_image_url") val popupImageUrl: String,
+  @Json(name = "p_popup_seconds") val popupSeconds: Int,
+  @Json(name = "p_popup_expires_at") val popupExpiresAt: String?,
+  @Json(name = "p_payout_mode") val payoutMode: String,
+  @Json(name = "p_payout_hour_ist") val payoutHourIst: Int,
+  @Json(name = "p_payout_minute_ist") val payoutMinuteIst: Int,
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminUpsertPlanRpc(
+  @Json(name = "p_id") val id: String,
+  @Json(name = "p_category") val category: String,
+  @Json(name = "p_amount") val amount: Double,
+  @Json(name = "p_name") val name: String,
+  @Json(name = "p_daily_rate") val dailyRate: Double,
+  @Json(name = "p_duration_value") val durationValue: Int,
+  @Json(name = "p_duration_unit") val durationUnit: String,
+  @Json(name = "p_duration_seconds") val durationSeconds: Long,
+  @Json(name = "p_image_url") val imageUrl: String,
+  @Json(name = "p_is_gold") val isGold: Boolean,
+  @Json(name = "p_sort_order") val sortOrder: Int,
+  @Json(name = "p_is_active") val isActive: Boolean,
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminDeletePlanRpc(@Json(name = "p_id") val id: String)
+
+@JsonClass(generateAdapter = true)
+data class AdminBroadcastNotificationRpc(@Json(name = "p_message") val message: String)
+
+@JsonClass(generateAdapter = true)
 data class TradeResultDto(
   val balance: Double = 0.0,
   @Json(name = "coin_qty") val coinQty: Int = 0,
@@ -181,8 +285,8 @@ data class TradeResultDto(
 
 @JsonClass(generateAdapter = true)
 data class ProfilePatchBody(
-  val name: String? = null,
   @Json(name = "saved_upi") val savedUpi: String? = null,
+  @Json(name = "avatar_url") val avatarUrl: String? = null,
 )
 
 @JsonClass(generateAdapter = true)
@@ -200,3 +304,16 @@ data class AdminOverviewDto(
   @Json(name = "active_plans") val activePlans: Int = 0,
 )
 
+@JsonClass(generateAdapter = true)
+data class AdminUserFullDto(
+  val id: String,
+  val uid: String = "",
+  val name: String = "User",
+  val email: String? = null,
+  val role: String = "user",
+  @Json(name = "saved_upi") val savedUpi: String? = "",
+  @Json(name = "referral_code") val referralCode: String? = "",
+  val balance: Double = 0.0,
+  @Json(name = "coin_qty") val coinQty: Int = 0,
+  @Json(name = "referrals_count") val referralsCount: Int? = 0,
+)

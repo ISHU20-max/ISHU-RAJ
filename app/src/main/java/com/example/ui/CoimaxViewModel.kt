@@ -7,15 +7,21 @@ import com.example.data.local.CoimaxDatabase
 import com.example.data.local.SessionPreferences
 import com.example.data.model.ActivePlan
 import com.example.data.model.AdminOverview
+import com.example.data.model.AdminUserSummary
 import com.example.data.model.AppConfig
 import com.example.data.model.AuthStep
 import com.example.data.model.BackendMode
 import com.example.data.model.DepositRequest
 import com.example.data.model.LedgerEntry
 import com.example.data.model.NotificationItem
+import com.example.data.model.PlanCatalog
+import com.example.data.model.PlanSpec
+import com.example.data.model.ReferralEntry
+import com.example.data.model.RichPopupState
 import com.example.data.model.UserProfile
 import com.example.data.model.WithdrawRequest
 import com.example.data.remote.SupabaseClient
+import com.example.data.repository.CoimaxErrorSanitizer
 import com.example.data.repository.CoimaxRepository
 import kotlin.math.max
 import kotlin.math.min
@@ -31,17 +37,22 @@ import kotlinx.coroutines.launch
 data class CoimaxUiState(
   val isBootstrapping: Boolean = true,
   val isBusy: Boolean = false,
+  val isRefreshing: Boolean = false,
   val backendMode: BackendMode = BackendMode.LOCAL_PREVIEW,
   val supabaseUrlDisplay: String = "",
   val config: AppConfig = AppConfig(),
+  val catalogPlans: List<PlanSpec> = PlanCatalog.plans,
   val user: UserProfile? = null,
   val hideBalance: Boolean = false,
+  val rememberMe: Boolean = true,
   val activePlans: List<ActivePlan> = emptyList(),
+  val referrals: List<ReferralEntry> = emptyList(),
   val deposits: List<DepositRequest> = emptyList(),
   val withdrawals: List<WithdrawRequest> = emptyList(),
   val ledger: List<LedgerEntry> = emptyList(),
   val notifications: List<NotificationItem> = emptyList(),
-  // Live trade price history
+  // Live trade price history & mode
+  val isAutoTradeMode: Boolean = true,
   val currentPrice: Double = 100.0,
   val priceHistory: List<Double> = List(42) { 100.0 },
   // Auth flow state
@@ -53,12 +64,16 @@ data class CoimaxUiState(
   val isAdminUnlocked: Boolean = false,
   val adminError: String = "",
   val adminOverview: AdminOverview = AdminOverview(),
+  val adminUsers: List<AdminUserSummary> = emptyList(),
   val adminDeposits: List<DepositRequest> = emptyList(),
   val adminWithdrawals: List<WithdrawRequest> = emptyList(),
-  // Transient banner / modal message
+  // Transient banner / rich modal popup
   val snackMessage: String? = null,
-  val modalAlert: Pair<String, String>? = null,
+  val richPopup: RichPopupState? = null,
 ) {
+  val unreadNotificationsCount: Int
+    get() = notifications.count { !it.isRead }
+
   val availableScratchCards: Int
     get() {
       val u = user ?: return 0
@@ -107,18 +122,23 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
   private fun bootstrap() {
     viewModelScope.launch {
       val cfg = repo.getConfig()
+      val plans = repo.getCatalogPlans(includeInactive = true)
       val hide = repo.getHideBalance()
+      val remember = repo.getRememberMe()
       val userId = repo.restoreSessionUserId()
       val needsAdminSetup =
         if (repo.backendMode == BackendMode.LOCAL_PREVIEW) !repo.hasLocalAdminPasscode() else false
 
-      val loadedPrice = cfg.tradePrice.coerceIn(1.0, 100_000.0)
+      val loadedPrice = cfg.tradePrice.coerceIn(1.0, 10_000_000.0)
       val initialHistory = buildInitialHistory(loadedPrice)
 
       _uiState.update {
         it.copy(
           config = cfg,
+          catalogPlans = plans,
           hideBalance = hide,
+          rememberMe = remember,
+          isAutoTradeMode = cfg.tradeMode != "manual",
           currentPrice = loadedPrice,
           priceHistory = initialHistory,
           adminNeedsSetup = needsAdminSetup,
@@ -137,7 +157,7 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
             if (isAuthError) {
               prefs.clearSession()
             } else {
-              _uiState.update { it.copy(snackMessage = "Offline or network slow. Please retry.") }
+              _uiState.update { it.copy(snackMessage = "Offline or network slow. Pull down to retry.") }
             }
           }
       }
@@ -168,22 +188,36 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
           lastDay = today
           runCatching { refreshAllForUser(activeUser.id) }
         }
-        if (state.backendMode == BackendMode.SUPABASE_LIVE) {
-          runCatching {
-            val cfg = repo.getConfig()
-            val live = cfg.tradePrice
-            _uiState.update { st ->
-              st.copy(
-                config = cfg,
-                currentPrice = live,
-                priceHistory = (st.priceHistory + live).takeLast(50),
-              )
+        if (!state.isAutoTradeMode) {
+          // Manual price mode: keep price synced to admin's configured trade price
+          if (state.backendMode == BackendMode.SUPABASE_LIVE) {
+            runCatching {
+              val cfg = repo.getConfig()
+              val live = cfg.tradePrice.coerceAtLeast(1.0)
+              _uiState.update { st ->
+                st.copy(
+                  config = cfg,
+                  currentPrice = live,
+                  priceHistory = (st.priceHistory + live).takeLast(50),
+                )
+              }
+            }
+          } else {
+            val fixed = state.config.tradePrice.coerceAtLeast(1.0)
+            if (state.currentPrice != fixed) {
+              _uiState.update { st ->
+                st.copy(currentPrice = fixed, priceHistory = (st.priceHistory + fixed).takeLast(50))
+              }
             }
           }
         } else {
-          val cur = state.currentPrice.coerceIn(50.0, 150.0)
+          // Auto Live mode: smoothly tick around the anchor price
+          val anchor = state.config.tradePrice.coerceAtLeast(1.0)
+          val minP = max(1.0, anchor * 0.55)
+          val maxP = anchor * 1.55
+          val cur = state.currentPrice.coerceIn(minP, maxP)
           val next =
-            min(150.0, max(50.0, cur * (1.0 + (Random.nextDouble() - 0.5) * 0.07)))
+            min(maxP, max(minP, cur * (1.0 + (Random.nextDouble() - 0.5) * 0.06)))
               .let { (it * 100.0).roundToInt() / 100.0 }
           _uiState.update { st ->
             st.copy(
@@ -198,8 +232,10 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
 
   private suspend fun refreshAllForUser(userId: String) {
     val cfg = repo.getConfig()
+    val plansCatalog = repo.getCatalogPlans(includeInactive = true)
     val profile = repo.loadUserProfile(userId)
     val plans = repo.getActivePlans(userId)
+    val refs = repo.getMyReferrals(userId)
     val deps = repo.getUserDeposits(userId)
     val wits = repo.getUserWithdrawals(userId)
     val ledger = repo.getUserLedger(userId)
@@ -207,8 +243,10 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
     _uiState.update {
       it.copy(
         config = cfg,
+        catalogPlans = plansCatalog,
         user = profile,
         activePlans = plans,
+        referrals = refs,
         deposits = deps,
         withdrawals = wits,
         ledger = ledger,
@@ -217,22 +255,66 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
     }
   }
 
+  fun refreshAll() {
+    val userId = _uiState.value.user?.id ?: return
+    if (_uiState.value.isRefreshing) return
+    viewModelScope.launch {
+      _uiState.update { it.copy(isRefreshing = true) }
+      runCatching {
+        refreshAllForUser(userId)
+        if (_uiState.value.isAdminUnlocked) {
+          refreshAdminDataInternal()
+        }
+      }.onFailure { e ->
+        _uiState.update { it.copy(snackMessage = CoimaxErrorSanitizer.friendlyMessage(e)) }
+      }
+      _uiState.update { it.copy(isRefreshing = false) }
+    }
+  }
+
+  fun setAutoTradeMode(auto: Boolean) {
+    _uiState.update { st ->
+      val nextPrice = if (auto) st.currentPrice else st.config.tradePrice.coerceAtLeast(1.0)
+      st.copy(
+        isAutoTradeMode = auto,
+        currentPrice = nextPrice,
+        priceHistory = if (auto) st.priceHistory else (st.priceHistory + nextPrice).takeLast(50),
+      )
+    }
+  }
+
+  fun markAllNotificationsRead() {
+    val state = _uiState.value
+    val userId = state.user?.id ?: return
+    val unreadIds = state.notifications.filter { !it.isRead }.map { it.id }
+    if (unreadIds.isEmpty()) return
+    // Optimistically clear badge immediately for crisp UX
+    _uiState.update { st ->
+      st.copy(notifications = st.notifications.map { it.copy(isRead = true) })
+    }
+    viewModelScope.launch {
+      repo.markAllNotificationsRead(userId, unreadIds)
+    }
+  }
+
   // ---- AUTH ACTIONS ----
   fun setAuthStep(step: AuthStep) {
     _uiState.update { it.copy(authStep = step, authError = "", authInfo = "") }
   }
 
-  fun signIn(identifier: String, password: String) {
+  fun signIn(identifier: String, password: String, rememberMe: Boolean) {
     viewModelScope.launch {
-      _uiState.update { it.copy(isBusy = true, authError = "", authInfo = "") }
+      _uiState.update { it.copy(isBusy = true, rememberMe = rememberMe, authError = "", authInfo = "") }
       repo
-        .signIn(identifier, password)
+        .signIn(identifier, password, rememberMe = rememberMe)
         .onSuccess { profile ->
           refreshAllForUser(profile.id)
           _uiState.update { it.copy(isBusy = false, authStep = AuthStep.Login) }
         }
         .onFailure { e ->
-          _uiState.update { it.copy(isBusy = false, authError = e.message ?: "Login failed.") }
+          _uiState.update {
+            it.copy(isBusy = false, authError = CoimaxErrorSanitizer.friendlyMessage(e))
+          }
         }
     }
   }
@@ -248,7 +330,7 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
               it.copy(
                 isBusy = false,
                 authStep = AuthStep.OtpVerify(identifier, false, name, password, refCode),
-                authInfo = "OTP sent. Check your email or SMS.",
+                authInfo = "6-digit OTP sent. Please check your email.",
               )
             }
           } else {
@@ -258,7 +340,9 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
           }
         }
         .onFailure { e ->
-          _uiState.update { it.copy(isBusy = false, authError = e.message ?: "Sign up failed.") }
+          _uiState.update {
+            it.copy(isBusy = false, authError = CoimaxErrorSanitizer.friendlyMessage(e))
+          }
         }
     }
   }
@@ -284,38 +368,93 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
           }
         }
         .onFailure { e ->
-          _uiState.update { it.copy(isBusy = false, authError = e.message ?: "Invalid OTP.") }
+          _uiState.update {
+            it.copy(isBusy = false, authError = CoimaxErrorSanitizer.friendlyMessage(e))
+          }
         }
     }
   }
 
   fun resendOtp() {
-    val step = _uiState.value.authStep as? AuthStep.OtpVerify ?: return
+    val step = _uiState.value.authStep
+    val dest: String
+    val isReset: Boolean
+    when (step) {
+      is AuthStep.OtpVerify -> {
+        dest = step.destination
+        isReset = step.isPasswordReset
+      }
+      is AuthStep.ResetPasswordOtp -> {
+        dest = step.email
+        isReset = true
+      }
+      else -> return
+    }
     viewModelScope.launch {
       _uiState.update { it.copy(isBusy = true, authError = "", authInfo = "") }
       repo
-        .resendOtp(step.destination)
-        .onSuccess { msg ->
-          _uiState.update { it.copy(isBusy = false, authInfo = msg) }
-        }
+        .resendOtp(dest, isPasswordReset = isReset)
+        .onSuccess { msg -> _uiState.update { it.copy(isBusy = false, authInfo = msg) } }
         .onFailure { e ->
-          _uiState.update { it.copy(isBusy = false, authError = e.message ?: "Could not resend OTP.") }
+          _uiState.update {
+            it.copy(isBusy = false, authError = CoimaxErrorSanitizer.friendlyMessage(e))
+          }
         }
     }
   }
 
-  fun resetPassword(identifier: String, newPassword: String) {
+  fun sendForgotOtp(email: String) {
     viewModelScope.launch {
       _uiState.update { it.copy(isBusy = true, authError = "", authInfo = "") }
       repo
-        .resetPassword(identifier, newPassword)
+        .sendForgotPasswordOtp(email)
         .onSuccess { msg ->
           _uiState.update {
-            it.copy(isBusy = false, authStep = AuthStep.Login, authInfo = msg)
+            it.copy(
+              isBusy = false,
+              authStep = AuthStep.ResetPasswordOtp(email.trim().lowercase()),
+              authInfo = msg,
+            )
           }
         }
         .onFailure { e ->
-          _uiState.update { it.copy(isBusy = false, authError = e.message ?: "Reset failed.") }
+          _uiState.update {
+            it.copy(isBusy = false, authError = CoimaxErrorSanitizer.friendlyMessage(e))
+          }
+        }
+    }
+  }
+
+  fun confirmForgotOtp(email: String, otp: String, newPassword: String) {
+    viewModelScope.launch {
+      _uiState.update { it.copy(isBusy = true, authError = "", authInfo = "") }
+      repo
+        .completePasswordResetWithOtp(email, otp, newPassword)
+        .onSuccess { msg ->
+          val uid = repo.restoreSessionUserId()
+          if (repo.backendMode == BackendMode.SUPABASE_LIVE && uid != null) {
+            runCatching { refreshAllForUser(uid) }
+            _uiState.update {
+              it.copy(
+                isBusy = false,
+                authStep = AuthStep.Login,
+                snackMessage = msg,
+              )
+            }
+          } else {
+            _uiState.update {
+              it.copy(
+                isBusy = false,
+                authStep = AuthStep.Login,
+                authInfo = msg,
+              )
+            }
+          }
+        }
+        .onFailure { e ->
+          _uiState.update {
+            it.copy(isBusy = false, authError = CoimaxErrorSanitizer.friendlyMessage(e))
+          }
         }
     }
   }
@@ -327,10 +466,12 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
         it.copy(
           user = null,
           activePlans = emptyList(),
+          referrals = emptyList(),
           deposits = emptyList(),
           withdrawals = emptyList(),
           ledger = emptyList(),
           notifications = emptyList(),
+          adminUsers = emptyList(),
           isAdminUnlocked = false,
           authStep = AuthStep.Login,
           authError = "",
@@ -349,18 +490,6 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
     }
   }
 
-  fun updateDisplayName(name: String) {
-    val userId = _uiState.value.user?.id ?: return
-    viewModelScope.launch {
-      repo
-        .updateName(userId, name)
-        .onSuccess { updated ->
-          _uiState.update { it.copy(user = updated, snackMessage = "Name updated") }
-        }
-        .onFailure { e -> showModal("Invalid Name", e.message ?: "Could not update name.") }
-    }
-  }
-
   fun saveUpiId(upiId: String) {
     val userId = _uiState.value.user?.id ?: return
     viewModelScope.launch {
@@ -369,7 +498,9 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
         .onSuccess { updated ->
           _uiState.update { it.copy(user = updated, snackMessage = "UPI ID saved successfully") }
         }
-        .onFailure { e -> showModal("Invalid UPI", e.message ?: "Enter a valid UPI ID.") }
+        .onFailure { e ->
+          showModal("Invalid UPI", CoimaxErrorSanitizer.friendlyMessage(e), isError = true)
+        }
     }
   }
 
@@ -378,7 +509,9 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
     viewModelScope.launch {
       repo
         .updateAvatarUri(userId, uri)
-        .onSuccess { updated -> _uiState.update { it.copy(user = updated, snackMessage = "Photo updated") } }
+        .onSuccess { updated ->
+          _uiState.update { it.copy(user = updated, snackMessage = "Profile photo updated") }
+        }
     }
   }
 
@@ -390,62 +523,178 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
         .submitDeposit(userId, amount, utr)
         .onSuccess { msg ->
           refreshAllForUser(userId)
-          _uiState.update { it.copy(isBusy = false, modalAlert = "Deposit Submitted" to msg) }
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              richPopup = RichPopupState.Success(
+                title = "Deposit Submitted!",
+                message = msg,
+                badgeText = "Verification Pending",
+                highlightAmount = CoimaxFormat.rupee(amount),
+              ),
+            )
+          }
           onDone()
         }
         .onFailure { e ->
-          _uiState.update { it.copy(isBusy = false, modalAlert = "Deposit Failed" to (e.message ?: "Error")) }
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              richPopup = RichPopupState.Notice(
+                title = "Deposit Failed",
+                message = CoimaxErrorSanitizer.friendlyMessage(e),
+                isError = true,
+              ),
+            )
+          }
         }
     }
   }
 
   fun submitWithdraw(amount: Double, upiId: String, onDone: () -> Unit) {
-    val userId = _uiState.value.user?.id ?: return
+    val user = _uiState.value.user ?: return
+    if (user.balance < amount) {
+      _uiState.update {
+        it.copy(
+          richPopup = RichPopupState.InsufficientBalance(
+            neededAmount = amount,
+            availableAmount = user.balance,
+            contextLabel = "this withdrawal",
+          )
+        )
+      }
+      return
+    }
     viewModelScope.launch {
       _uiState.update { it.copy(isBusy = true) }
       repo
-        .submitWithdraw(userId, amount, upiId)
+        .submitWithdraw(user.id, amount, upiId)
         .onSuccess { msg ->
-          refreshAllForUser(userId)
-          _uiState.update { it.copy(isBusy = false, modalAlert = "Request Submitted" to msg) }
+          refreshAllForUser(user.id)
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              richPopup = RichPopupState.Success(
+                title = "Withdrawal Requested!",
+                message = msg,
+                badgeText = "Payout Pending",
+                highlightAmount = CoimaxFormat.rupee(amount),
+              ),
+            )
+          }
           onDone()
         }
         .onFailure { e ->
-          _uiState.update { it.copy(isBusy = false, modalAlert = "Withdrawal Failed" to (e.message ?: "Error")) }
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              richPopup = RichPopupState.Notice(
+                title = "Withdrawal Failed",
+                message = CoimaxErrorSanitizer.friendlyMessage(e),
+                isError = true,
+              ),
+            )
+          }
         }
     }
   }
 
-  fun buyPlan(amount: Int, planName: String) {
-    val userId = _uiState.value.user?.id ?: return
+  fun buyPlan(plan: PlanSpec) {
+    val user = _uiState.value.user ?: return
+    if (user.balance < plan.amount) {
+      _uiState.update {
+        it.copy(
+          richPopup = RichPopupState.InsufficientBalance(
+            neededAmount = plan.amount.toDouble(),
+            availableAmount = user.balance,
+            contextLabel = "${plan.name} Plan",
+          )
+        )
+      }
+      return
+    }
     viewModelScope.launch {
       _uiState.update { it.copy(isBusy = true) }
       repo
-        .buyPlan(userId, amount, planName)
+        .buyPlan(user.id, plan)
         .onSuccess { msg ->
-          refreshAllForUser(userId)
-          _uiState.update { it.copy(isBusy = false, modalAlert = "Plan Activated" to msg) }
+          refreshAllForUser(user.id)
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              richPopup = RichPopupState.Success(
+                title = "Plan Activated!",
+                message = "$msg\n+1 Bonus Scratch Card unlocked!",
+                badgeText = "${plan.formattedRate()} · ${plan.formattedDuration()}",
+                highlightAmount = CoimaxFormat.rupee(plan.amount.toDouble()),
+              ),
+            )
+          }
         }
         .onFailure { e ->
-          _uiState.update { it.copy(isBusy = false, modalAlert = "Plan Purchase Failed" to (e.message ?: "Error")) }
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              richPopup = RichPopupState.Notice(
+                title = "Could Not Activate Plan",
+                message = CoimaxErrorSanitizer.friendlyMessage(e),
+                isError = true,
+              ),
+            )
+          }
         }
     }
   }
 
   fun tradeCoin(isBuy: Boolean, qty: Int) {
-    val userId = _uiState.value.user?.id ?: return
+    val user = _uiState.value.user ?: return
     val price = _uiState.value.currentPrice
+    val total = qty * price
+    if (isBuy && user.balance < total) {
+      _uiState.update {
+        it.copy(
+          richPopup = RichPopupState.InsufficientBalance(
+            neededAmount = total,
+            availableAmount = user.balance,
+            contextLabel = "$qty coin(s)",
+          )
+        )
+      }
+      return
+    }
     viewModelScope.launch {
       _uiState.update { it.copy(isBusy = true) }
       repo
-        .tradeCoin(userId, isBuy, qty, price)
+        .tradeCoin(user.id, isBuy, qty, price)
         .onSuccess { finalPrice ->
-          refreshAllForUser(userId)
-          val label = if (isBuy) "Bought $qty coin(s) @ ₹${CoimaxFormat.price(finalPrice)}" else "Sold $qty coin(s) @ ₹${CoimaxFormat.price(finalPrice)}"
-          _uiState.update { it.copy(isBusy = false, currentPrice = finalPrice, snackMessage = label) }
+          refreshAllForUser(user.id)
+          val label =
+            if (isBuy) "Bought $qty coin(s) @ ₹${CoimaxFormat.price(finalPrice)}"
+            else "Sold $qty coin(s) @ ₹${CoimaxFormat.price(finalPrice)}"
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              currentPrice = finalPrice,
+              richPopup = RichPopupState.Success(
+                title = if (isBuy) "Coins Purchased!" else "Coins Sold!",
+                message = label,
+                badgeText = "Instant Trade",
+                highlightAmount = CoimaxFormat.rupee(qty * finalPrice),
+              ),
+            )
+          }
         }
         .onFailure { e ->
-          _uiState.update { it.copy(isBusy = false, modalAlert = "Trade Failed" to (e.message ?: "Error")) }
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              richPopup = RichPopupState.Notice(
+                title = "Trade Failed",
+                message = CoimaxErrorSanitizer.friendlyMessage(e),
+                isError = true,
+              ),
+            )
+          }
         }
     }
   }
@@ -464,7 +713,7 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
             onWon(reward)
           }
           .onFailure { e ->
-            _uiState.update { it.copy(snackMessage = e.message) }
+            _uiState.update { it.copy(snackMessage = CoimaxErrorSanitizer.friendlyMessage(e)) }
             onFail()
           }
       } finally {
@@ -487,13 +736,15 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update {
               it.copy(
                 isAdminUnlocked = allowed,
-                adminError = if (allowed) "" else "Your Supabase profile role must be 'admin'.",
+                adminError = if (allowed) "" else "Your account needs admin access to open this panel.",
               )
             }
             if (allowed) refreshAdminData()
           }
           .onFailure { e ->
-            _uiState.update { it.copy(isAdminUnlocked = false, adminError = e.message ?: "Access denied") }
+            _uiState.update {
+              it.copy(isAdminUnlocked = false, adminError = CoimaxErrorSanitizer.friendlyMessage(e))
+            }
           }
       }
     }
@@ -510,7 +761,9 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
             refreshAdminData()
           }
           .onFailure { e ->
-            _uiState.update { it.copy(isBusy = false, adminError = e.message ?: "Setup failed.") }
+            _uiState.update {
+              it.copy(isBusy = false, adminError = CoimaxErrorSanitizer.friendlyMessage(e))
+            }
           }
       } else {
         repo
@@ -524,7 +777,9 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
             }
           }
           .onFailure { e ->
-            _uiState.update { it.copy(isBusy = false, adminError = e.message ?: "Access denied.") }
+            _uiState.update {
+              it.copy(isBusy = false, adminError = CoimaxErrorSanitizer.friendlyMessage(e))
+            }
           }
       }
     }
@@ -536,18 +791,28 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
 
   fun refreshAdminData() {
     viewModelScope.launch {
-      val overview = repo.getAdminOverview()
-      val deps = repo.getAllDepositsAdmin()
-      val wits = repo.getAllWithdrawalsAdmin()
-      val cfg = repo.getConfig()
-      _uiState.update {
-        it.copy(
-          adminOverview = overview,
-          adminDeposits = deps,
-          adminWithdrawals = wits,
-          config = cfg,
-        )
-      }
+      _uiState.update { it.copy(isRefreshing = true) }
+      refreshAdminDataInternal()
+      _uiState.update { it.copy(isRefreshing = false) }
+    }
+  }
+
+  private suspend fun refreshAdminDataInternal() {
+    val overview = repo.getAdminOverview()
+    val users = repo.getAllUsersAdmin()
+    val deps = repo.getAllDepositsAdmin()
+    val wits = repo.getAllWithdrawalsAdmin()
+    val cfg = repo.getConfig()
+    val plans = repo.getCatalogPlans(includeInactive = true)
+    _uiState.update {
+      it.copy(
+        adminOverview = overview,
+        adminUsers = users,
+        adminDeposits = deps,
+        adminWithdrawals = wits,
+        config = cfg,
+        catalogPlans = plans,
+      )
     }
   }
 
@@ -557,12 +822,14 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
       repo
         .reviewDeposit(depositId, approve)
         .onSuccess { msg ->
-          refreshAdminData()
+          refreshAdminDataInternal()
           _uiState.value.user?.id?.let { refreshAllForUser(it) }
           _uiState.update { it.copy(isBusy = false, snackMessage = msg) }
         }
         .onFailure { e ->
-          _uiState.update { it.copy(isBusy = false, snackMessage = e.message ?: "Action failed.") }
+          _uiState.update {
+            it.copy(isBusy = false, snackMessage = CoimaxErrorSanitizer.friendlyMessage(e))
+          }
         }
     }
   }
@@ -573,12 +840,120 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
       repo
         .reviewWithdraw(withdrawId, approve)
         .onSuccess { msg ->
-          refreshAdminData()
+          refreshAdminDataInternal()
           _uiState.value.user?.id?.let { refreshAllForUser(it) }
           _uiState.update { it.copy(isBusy = false, snackMessage = msg) }
         }
         .onFailure { e ->
-          _uiState.update { it.copy(isBusy = false, snackMessage = e.message ?: "Action failed.") }
+          _uiState.update {
+            it.copy(isBusy = false, snackMessage = CoimaxErrorSanitizer.friendlyMessage(e))
+          }
+        }
+    }
+  }
+
+  fun adminUpsertPlan(plan: PlanSpec) {
+    viewModelScope.launch {
+      _uiState.update { it.copy(isBusy = true) }
+      repo
+        .upsertCatalogPlan(plan)
+        .onSuccess { saved ->
+          val all = repo.getCatalogPlans(includeInactive = true)
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              catalogPlans = all,
+              richPopup = RichPopupState.Success(
+                title = "Plan Saved!",
+                message = "${saved.name} (${saved.formattedRate()} · ${saved.formattedDuration()}) is live.",
+                highlightAmount = CoimaxFormat.rupee(saved.amount.toDouble()),
+              ),
+            )
+          }
+        }
+        .onFailure { e ->
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              richPopup = RichPopupState.Notice("Plan Save Failed", CoimaxErrorSanitizer.friendlyMessage(e), isError = true),
+            )
+          }
+        }
+    }
+  }
+
+  fun adminDeletePlan(planId: String) {
+    viewModelScope.launch {
+      _uiState.update { it.copy(isBusy = true) }
+      repo
+        .deleteCatalogPlan(planId)
+        .onSuccess {
+          val all = repo.getCatalogPlans(includeInactive = true)
+          _uiState.update { it.copy(isBusy = false, catalogPlans = all, snackMessage = "Plan removed") }
+        }
+        .onFailure { e ->
+          _uiState.update {
+            it.copy(isBusy = false, snackMessage = CoimaxErrorSanitizer.friendlyMessage(e))
+          }
+        }
+    }
+  }
+
+  fun adminBroadcastNotification(message: String) {
+    viewModelScope.launch {
+      _uiState.update { it.copy(isBusy = true) }
+      repo
+        .broadcastNotification(message)
+        .onSuccess { msg ->
+          _uiState.value.user?.id?.let { refreshAllForUser(it) }
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              richPopup = RichPopupState.Success(
+                title = "Notification Sent!",
+                message = msg,
+                badgeText = "Broadcast Delivered",
+              ),
+            )
+          }
+        }
+        .onFailure { e ->
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              richPopup = RichPopupState.Notice("Send Failed", CoimaxErrorSanitizer.friendlyMessage(e), isError = true),
+            )
+          }
+        }
+    }
+  }
+
+  fun adminCreditDueIncomeNow() {
+    viewModelScope.launch {
+      _uiState.update { it.copy(isBusy = true) }
+      repo
+        .creditAllDueIncomeNow()
+        .onSuccess { msg ->
+          refreshAdminDataInternal()
+          _uiState.value.user?.id?.let { refreshAllForUser(it) }
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              richPopup = RichPopupState.Success(
+                title = "Income Credited!",
+                message = msg,
+                badgeText = "Manual Payout Run",
+              ),
+            )
+          }
+        }
+        .onFailure { e ->
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              richPopup = RichPopupState.Notice("Payout Failed", CoimaxErrorSanitizer.friendlyMessage(e), isError = true),
+            )
+          }
         }
     }
   }
@@ -593,23 +968,33 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
               isBusy = false,
               config = saved,
+              isAutoTradeMode = saved.tradeMode != "manual",
               currentPrice = saved.tradePrice,
-              snackMessage = "Settings saved successfully",
+              richPopup = RichPopupState.Success(
+                title = "Settings Saved!",
+                message = "All app customizations are now live.",
+                badgeText = saved.appName,
+              ),
             )
           }
         }
         .onFailure { e ->
-          _uiState.update { it.copy(isBusy = false, snackMessage = e.message ?: "Invalid config.") }
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              richPopup = RichPopupState.Notice("Save Failed", CoimaxErrorSanitizer.friendlyMessage(e), isError = true),
+            )
+          }
         }
     }
   }
 
-  fun showModal(title: String, message: String) {
-    _uiState.update { it.copy(modalAlert = title to message) }
+  fun showModal(title: String, message: String, isError: Boolean = false) {
+    _uiState.update { it.copy(richPopup = RichPopupState.Notice(title, message, isError)) }
   }
 
   fun dismissModal() {
-    _uiState.update { it.copy(modalAlert = null) }
+    _uiState.update { it.copy(richPopup = null) }
   }
 
   fun clearSnack() {
@@ -617,7 +1002,6 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun refreshCurrentUser() {
-    val uid = _uiState.value.user?.id ?: return
-    viewModelScope.launch { refreshAllForUser(uid) }
+    refreshAll()
   }
 }

@@ -7,6 +7,7 @@ import android.util.Base64
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -20,16 +21,21 @@ private val Context.coimaxPrefs by preferencesDataStore(name = "coimax_session")
 
 class SessionPreferences(private val context: Context) {
   private val keyActiveUserId = stringPreferencesKey("active_user_id")
+  private val keyRememberMe = booleanPreferencesKey("remember_me")
   private val keyHideBalance = booleanPreferencesKey("hide_balance")
   private val keyAdminHash = stringPreferencesKey("local_admin_hash")
   private val keyAdminSalt = stringPreferencesKey("local_admin_salt")
   private val keyEncAccessToken = stringPreferencesKey("enc_access_token")
+  private val keyEncRefreshToken = stringPreferencesKey("enc_refresh_token")
   private val keyEncSupabaseUserId = stringPreferencesKey("enc_supabase_user_id")
 
   @Volatile var accessToken: String? = null
+  @Volatile var refreshToken: String? = null
   @Volatile var supabaseUserId: String? = null
+  @Volatile var sessionOnlyUserId: String? = null
 
   private fun avatarKey(userId: String) = stringPreferencesKey("avatar_$userId")
+  private fun readNotifKey(userId: String) = stringSetPreferencesKey("read_notifs_$userId")
 
   private fun getOrCreateKey(): SecretKey? = runCatching {
     val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
@@ -72,38 +78,74 @@ class SessionPreferences(private val context: Context) {
     }.getOrNull()
   }
 
-  suspend fun saveSupabaseSession(token: String?, userId: String) {
+  suspend fun getRememberMe(): Boolean =
+    context.coimaxPrefs.data.map { it[keyRememberMe] ?: true }.first()
+
+  suspend fun setRememberMe(remember: Boolean) {
+    context.coimaxPrefs.edit { it[keyRememberMe] = remember }
+  }
+
+  suspend fun saveSupabaseSession(
+    token: String?,
+    refresh: String?,
+    userId: String,
+    persist: Boolean = true,
+  ) {
     accessToken = token
+    refreshToken = refresh
     supabaseUserId = userId
-    val encToken = token?.takeIf { it.isNotBlank() }?.let(::encrypt)
-    val encUid = encrypt(userId)
+    sessionOnlyUserId = userId
     context.coimaxPrefs.edit { prefs ->
-      prefs[keyActiveUserId] = userId
-      if (encToken != null) prefs[keyEncAccessToken] = encToken else prefs.remove(keyEncAccessToken)
-      if (encUid != null) prefs[keyEncSupabaseUserId] = encUid else prefs.remove(keyEncSupabaseUserId)
+      prefs[keyRememberMe] = persist
+      if (persist) {
+        val encToken = token?.takeIf { it.isNotBlank() }?.let(::encrypt)
+        val encRefresh = refresh?.takeIf { it.isNotBlank() }?.let(::encrypt)
+        val encUid = encrypt(userId)
+        prefs[keyActiveUserId] = userId
+        if (encToken != null) prefs[keyEncAccessToken] = encToken else prefs.remove(keyEncAccessToken)
+        if (encRefresh != null) prefs[keyEncRefreshToken] = encRefresh else prefs.remove(keyEncRefreshToken)
+        if (encUid != null) prefs[keyEncSupabaseUserId] = encUid else prefs.remove(keyEncSupabaseUserId)
+      } else {
+        prefs.remove(keyActiveUserId)
+        prefs.remove(keyEncAccessToken)
+        prefs.remove(keyEncRefreshToken)
+        prefs.remove(keyEncSupabaseUserId)
+      }
     }
   }
 
   suspend fun restoreSupabaseSession(): String? {
     val currentUid = supabaseUserId
-    if (!currentUid.isNullOrBlank() && !accessToken.isNullOrBlank()) return currentUid
+    if (!currentUid.isNullOrBlank() && (!accessToken.isNullOrBlank() || !refreshToken.isNullOrBlank())) {
+      return currentUid
+    }
     val prefs = context.coimaxPrefs.data.first()
+    if (prefs[keyRememberMe] == false) return null
     val token = decrypt(prefs[keyEncAccessToken])
-    val uid = decrypt(prefs[keyEncSupabaseUserId])
-    if (!token.isNullOrBlank() && !uid.isNullOrBlank()) {
+    val refresh = decrypt(prefs[keyEncRefreshToken])
+    val uid = decrypt(prefs[keyEncSupabaseUserId]) ?: prefs[keyActiveUserId]
+    if (!uid.isNullOrBlank() && (!token.isNullOrBlank() || !refresh.isNullOrBlank())) {
       accessToken = token
+      refreshToken = refresh
       supabaseUserId = uid
       return uid
     }
     return null
   }
 
-  suspend fun getActiveUserId(): String? =
-    context.coimaxPrefs.data.map { it[keyActiveUserId] }.first()
+  suspend fun getActiveUserId(): String? {
+    val mem = sessionOnlyUserId
+    if (!mem.isNullOrBlank()) return mem
+    val prefs = context.coimaxPrefs.data.first()
+    if (prefs[keyRememberMe] == false) return null
+    return prefs[keyActiveUserId]
+  }
 
-  suspend fun setActiveUserId(userId: String?) {
+  suspend fun setActiveUserId(userId: String?, persist: Boolean = true) {
+    sessionOnlyUserId = userId
     context.coimaxPrefs.edit { prefs ->
-      if (userId.isNullOrBlank()) prefs.remove(keyActiveUserId)
+      prefs[keyRememberMe] = persist
+      if (userId.isNullOrBlank() || !persist) prefs.remove(keyActiveUserId)
       else prefs[keyActiveUserId] = userId
     }
   }
@@ -115,6 +157,18 @@ class SessionPreferences(private val context: Context) {
     context.coimaxPrefs.edit { prefs ->
       if (uri.isBlank()) prefs.remove(avatarKey(userId))
       else prefs[avatarKey(userId)] = uri
+    }
+  }
+
+  suspend fun getReadNotificationIds(userId: String): Set<String> =
+    context.coimaxPrefs.data.map { it[readNotifKey(userId)].orEmpty() }.first()
+
+  suspend fun markNotificationsRead(userId: String, ids: Collection<String>) {
+    if (ids.isEmpty()) return
+    context.coimaxPrefs.edit { prefs ->
+      val current = prefs[readNotifKey(userId)].orEmpty()
+      val merged = (current + ids).toList().takeLast(300).toSet()
+      prefs[readNotifKey(userId)] = merged
     }
   }
 
@@ -141,10 +195,13 @@ class SessionPreferences(private val context: Context) {
 
   suspend fun clearSession() {
     accessToken = null
+    refreshToken = null
     supabaseUserId = null
+    sessionOnlyUserId = null
     context.coimaxPrefs.edit { prefs ->
       prefs.remove(keyActiveUserId)
       prefs.remove(keyEncAccessToken)
+      prefs.remove(keyEncRefreshToken)
       prefs.remove(keyEncSupabaseUserId)
     }
   }

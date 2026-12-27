@@ -27,17 +27,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.HeadsetMic
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -153,8 +158,17 @@ fun LiquidGlassBackground(
 }
 
 @Composable
-fun CoimaxLogo(size: Dp = 48.dp, modifier: Modifier = Modifier) {
+fun CoimaxLogo(size: Dp = 48.dp, modifier: Modifier = Modifier, logoUrl: String = "") {
   val cd = stringResource(R.string.cd_brand_logo)
+  if (logoUrl.isNotBlank()) {
+    AsyncImage(
+      model = logoUrl,
+      contentDescription = cd,
+      contentScale = ContentScale.Crop,
+      modifier = modifier.size(size).clip(CircleShape).border(1.5.dp, SurfaceWhite.copy(alpha = 0.7f), CircleShape),
+    )
+    return
+  }
   Canvas(modifier = modifier.size(size).semantics { contentDescription = cd }) {
     val w = this.size.width
     val h = this.size.height
@@ -342,16 +356,29 @@ fun SectionHeader(
 
 @Composable
 fun StatusPill(status: String, modifier: Modifier = Modifier) {
+  val key = status.lowercase().trim()
   val (bg, fg, label) =
-    when (status.lowercase()) {
-      "pending" -> Triple(GoldSoftBg, GoldTextDark, "Pending")
-      "approved", "confirmed", "success" -> Triple(SuccessSoft, SuccessGreen, "Approved")
-      "rejected", "cancelled" -> Triple(DangerSoft, DangerRed, "Rejected")
+    when (key) {
+      "pending", "processing" -> Triple(GoldSoftBg, GoldTextDark, "Pending")
+      "approved", "confirmed", "success", "paid", "completed" -> Triple(SuccessSoft, SuccessGreen, "Approved")
+      "rejected", "cancelled", "failed", "refunded" -> Triple(DangerSoft, DangerRed, "Rejected")
       else -> Triple(IceBlue, OceanBlue, status.replaceFirstChar { it.uppercase() })
     }
-  Box(
-    modifier = modifier.clip(RoundedCornerShape(20.dp)).background(bg).padding(horizontal = 10.dp, vertical = 4.dp)
+  val icon =
+    when (key) {
+      "pending", "processing" -> Icons.Filled.Schedule
+      "approved", "confirmed", "success", "paid", "completed" -> Icons.Filled.CheckCircle
+      "rejected", "cancelled", "failed", "refunded" -> Icons.Filled.Cancel
+      else -> null
+    }
+  Row(
+    modifier = modifier.clip(RoundedCornerShape(20.dp)).background(bg).padding(horizontal = 9.dp, vertical = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
+    if (icon != null) {
+      Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(12.dp))
+    }
     Text(label, style = MaterialTheme.typography.labelMedium, color = fg)
   }
 }

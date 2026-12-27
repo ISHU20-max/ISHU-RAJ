@@ -7,7 +7,10 @@ import androidx.room.PrimaryKey
 data class ConfigEntity(
   @PrimaryKey val id: Int = 1,
   val upiId: String,
+  val appName: String = "Coimax",
+  val appLogoUrl: String = "",
   val tradePrice: Double,
+  val tradeMode: String = "auto",
   val refBonus: Double,
   val planDailyRate: Double,
   val planDays: Int,
@@ -16,6 +19,31 @@ data class ConfigEntity(
   val minWit: Double,
   val maxWit: Double,
   val supportTg: String,
+  val popupEnabled: Boolean = false,
+  val popupTitle: String = "Welcome to Coimax!",
+  val popupMessage: String = "Check out our brand-new VIP & High-Yield Invest plans today.",
+  val popupImageUrl: String = "",
+  val popupSeconds: Int = 8,
+  val popupExpiresAtMs: Long = 0L,
+  val payoutMode: String = "auto",
+  val payoutHourIst: Int = 0,
+  val payoutMinuteIst: Int = 0,
+)
+
+@Entity(tableName = "plans")
+data class PlanEntity(
+  @PrimaryKey val id: String,
+  val category: String,
+  val amount: Int,
+  val name: String,
+  val dailyRate: Double,
+  val durationValue: Int,
+  val durationUnit: String,
+  val durationSeconds: Long,
+  val imageUrl: String,
+  val isGold: Boolean,
+  val sortOrder: Int,
+  val isActive: Boolean,
 )
 
 @Entity(tableName = "users")
@@ -30,6 +58,7 @@ data class UserEntity(
   val referralCode: String,
   val referredById: String?,
   val referralsCount: Int,
+  val referralRewarded: Boolean = false,
   val balance: Double,
   val coinQty: Int,
   val coinCost: Double,
@@ -41,15 +70,33 @@ data class UserEntity(
   val createdAtMs: Long,
 )
 
+@Entity(tableName = "referral_events")
+data class ReferralEventEntity(
+  @PrimaryKey val id: String,
+  val inviterId: String,
+  val referredUserId: String,
+  val referredName: String,
+  val referredUid: String,
+  val rewarded: Boolean,
+  val rewardAmount: Double,
+  val createdAtMs: Long,
+)
+
 @Entity(tableName = "user_plans")
 data class ActivePlanEntity(
   @PrimaryKey val id: String,
   val userId: String,
+  val planId: String = "",
+  val category: String = "invest",
   val planAmount: Int,
   val planName: String,
   val dailyRate: Double,
   val totalDays: Int,
   val daysCredited: Int,
+  val durationValue: Int = totalDays,
+  val durationUnit: String = "day",
+  val durationSeconds: Long = totalDays * 86_400L,
+  val imageUrl: String = "",
   val startedAtMs: Long,
 )
 
@@ -93,5 +140,6 @@ data class NotificationEntity(
   @PrimaryKey val id: String,
   val userId: String,
   val message: String,
+  val isRead: Boolean = false,
   val createdAtMs: Long,
 )

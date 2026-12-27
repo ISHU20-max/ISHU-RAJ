@@ -1,0 +1,443 @@
+package com.example.ui.components
+
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Stars
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.data.model.AppConfig
+import com.example.data.model.PlanSpec
+import com.example.data.model.RichPopupState
+import com.example.ui.CoimaxFormat
+import com.example.ui.theme.BorderSoft
+import com.example.ui.theme.DangerBright
+import com.example.ui.theme.DangerRed
+import com.example.ui.theme.DangerSoft
+import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.GoldDeep
+import com.example.ui.theme.GoldSoftBg
+import com.example.ui.theme.GoldSoftBgEnd
+import com.example.ui.theme.GoldTextDark
+import com.example.ui.theme.IceBlue
+import com.example.ui.theme.NavyDeep
+import com.example.ui.theme.OceanBlue
+import com.example.ui.theme.SkyBright
+import com.example.ui.theme.SkyPrimary
+import com.example.ui.theme.SuccessBright
+import com.example.ui.theme.SuccessGreen
+import com.example.ui.theme.SuccessSoft
+import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import kotlinx.coroutines.delay
+
+@Composable
+fun RichStatusPopup(
+  popup: RichPopupState,
+  onDismiss: () -> Unit,
+  onDepositNow: () -> Unit = {},
+) {
+  var visible by remember { mutableStateOf(false) }
+  LaunchedEffect(popup) { visible = true }
+  val scale by animateFloatAsState(
+    targetValue = if (visible) 1f else 0.72f,
+    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+    label = "popup_scale",
+  )
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+  ) {
+    Surface(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).scale(scale),
+      shape = RoundedCornerShape(28.dp),
+      color = SurfaceWhite,
+      shadowElevation = 24.dp,
+    ) {
+      when (popup) {
+        is RichPopupState.Success -> {
+          Column(
+            modifier = Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(SuccessSoft.copy(alpha = 0.55f), SurfaceWhite))).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Box(
+              modifier = Modifier.size(96.dp).clip(CircleShape).background(SuccessSoft),
+              contentAlignment = Alignment.Center,
+            ) {
+              Box(
+                modifier = Modifier.size(72.dp).shadow(10.dp, CircleShape, spotColor = SuccessGreen.copy(alpha = 0.4f))
+                  .clip(CircleShape)
+                  .background(Brush.linearGradient(listOf(SuccessBright, SuccessGreen))),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(Icons.Filled.Check, contentDescription = "Success", tint = SurfaceWhite, modifier = Modifier.size(40.dp))
+              }
+            }
+            if (popup.badgeText.isNotBlank()) {
+              Spacer(Modifier.height(14.dp))
+              Box(
+                modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(SuccessSoft).padding(horizontal = 12.dp, vertical = 4.dp),
+              ) {
+                Text(popup.badgeText, style = MaterialTheme.typography.labelMedium, color = SuccessGreen)
+              }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(popup.title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold), color = TextPrimary, textAlign = TextAlign.Center)
+            if (popup.highlightAmount.isNotBlank()) {
+              Spacer(Modifier.height(6.dp))
+              Text(popup.highlightAmount, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Black), color = SuccessGreen)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(popup.message, style = MaterialTheme.typography.bodyMedium, color = TextMuted, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(20.dp))
+            GradientButton(text = "Awesome!", isSuccess = true, onClick = onDismiss, testTag = "alert_close_button")
+          }
+        }
+
+        is RichPopupState.InsufficientBalance -> {
+          val shortfall = (popup.neededAmount - popup.availableAmount).coerceAtLeast(0.0)
+          Column(
+            modifier = Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(GoldSoftBg.copy(alpha = 0.72f), SurfaceWhite))).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Box(
+              modifier = Modifier.size(88.dp).clip(CircleShape).background(Brush.linearGradient(listOf(GoldSoftBg, GoldSoftBgEnd))),
+              contentAlignment = Alignment.Center,
+            ) {
+              Box(
+                modifier = Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(GoldAccent, GoldDeep))),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(32.dp))
+              }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("Low Wallet Balance", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold), color = TextPrimary)
+            Spacer(Modifier.height(6.dp))
+            Text(
+              "You need ${CoimaxFormat.rupee(shortfall)} more to activate ${popup.contextLabel}.",
+              style = MaterialTheme.typography.bodyMedium,
+              color = TextMuted,
+              textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(
+              modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(GoldSoftBg.copy(alpha = 0.65f)).border(1.dp, GoldAccent.copy(alpha = 0.35f), RoundedCornerShape(16.dp)).padding(14.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Column {
+                Text("Required", style = MaterialTheme.typography.labelSmall, color = GoldTextDark)
+                Text(CoimaxFormat.rupee(popup.neededAmount), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = TextPrimary)
+              }
+              Column(horizontalAlignment = Alignment.End) {
+                Text("Available", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                Text(CoimaxFormat.rupee(popup.availableAmount), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = DangerRed)
+              }
+            }
+            Spacer(Modifier.height(18.dp))
+            GradientButton(
+              text = "Deposit ${CoimaxFormat.rupee(shortfall)} Now",
+              isSuccess = true,
+              onClick = { onDismiss(); onDepositNow() },
+              testTag = "insufficient_deposit_button",
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+              onClick = onDismiss,
+              shape = RoundedCornerShape(14.dp),
+              border = BorderStroke(1.dp, BorderSoft),
+              modifier = Modifier.fillMaxWidth().height(48.dp).testTag("alert_close_button"),
+            ) {
+              Text("Maybe Later", style = MaterialTheme.typography.labelLarge, color = OceanBlue)
+            }
+          }
+        }
+
+        is RichPopupState.Notice -> {
+          val tint = if (popup.isError) DangerRed else SkyPrimary
+          val bg = if (popup.isError) DangerSoft else IceBlue
+          Column(
+            modifier = Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(bg.copy(alpha = 0.45f), SurfaceWhite))).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Box(
+              modifier = Modifier.size(72.dp).clip(CircleShape).background(bg),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                if (popup.isError) Icons.Filled.ErrorOutline else Icons.Filled.Info,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(36.dp),
+              )
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(popup.title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold), color = TextPrimary, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text(popup.message, style = MaterialTheme.typography.bodyMedium, color = TextMuted, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(18.dp))
+            GradientButton(
+              text = "Got It",
+              isDanger = popup.isError,
+              onClick = onDismiss,
+              testTag = "alert_close_button",
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun PlanBuyConfirmDialog(
+  plan: PlanSpec,
+  walletBalance: Double,
+  onDismiss: () -> Unit,
+  onConfirm: () -> Unit,
+) {
+  var visible by remember { mutableStateOf(false) }
+  LaunchedEffect(plan.id) { visible = true }
+  val scale by animateFloatAsState(
+    targetValue = if (visible) 1f else 0.78f,
+    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+    label = "plan_confirm_scale",
+  )
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+  ) {
+    Surface(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).scale(scale),
+      shape = RoundedCornerShape(28.dp),
+      color = SurfaceWhite,
+      shadowElevation = 24.dp,
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().background(
+          Brush.verticalGradient(
+            listOf(if (plan.isGold) GoldSoftBg.copy(alpha = 0.75f) else IceBlue, SurfaceWhite)
+          )
+        ).padding(22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+          Row(
+            modifier = Modifier.align(Alignment.CenterStart).clip(RoundedCornerShape(16.dp))
+              .background(if (plan.isGold) GoldSoftBgEnd else SurfaceWhite).padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Icon(Icons.Filled.Stars, contentDescription = null, tint = if (plan.isGold) GoldDeep else SkyPrimary, modifier = Modifier.size(14.dp))
+            Text(plan.category.title, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = if (plan.isGold) GoldTextDark else OceanBlue)
+          }
+          IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterEnd)) {
+            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close))
+          }
+        }
+        Spacer(Modifier.height(6.dp))
+        PlanArtwork(plan = plan, size = 76.dp)
+        Spacer(Modifier.height(10.dp))
+        Text(plan.name, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold), color = TextPrimary)
+        Text(CoimaxFormat.rupee(plan.amount.toDouble()), style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Black), color = if (plan.isGold) GoldDeep else SkyPrimary)
+        Spacer(Modifier.height(14.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SurfaceWhite).border(1.dp, BorderSoft, RoundedCornerShape(16.dp)).padding(14.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+            Text("Rate / ${plan.durationUnit.shortLabel}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+            Text(plan.formattedRate(), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = SuccessGreen)
+          }
+          Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+            Text("Duration", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+            Text(plan.formattedDuration(), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = TextPrimary)
+          }
+          Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+            Text("Est. Profit", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+            Text(CoimaxFormat.rupee(plan.totalEstimatedReturn()), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = GoldDeep)
+          }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+          "Wallet balance: ${CoimaxFormat.rupee(walletBalance)}  •  Includes +1 bonus scratch card",
+          style = MaterialTheme.typography.labelMedium,
+          color = TextMuted,
+          textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(18.dp))
+        GradientButton(
+          text = "Activate Plan Now",
+          isSuccess = true,
+          onClick = onConfirm,
+          testTag = "confirm_buy_plan_button",
+        )
+      }
+    }
+  }
+}
+
+@Composable
+fun HomePromoPopupDialog(
+  config: AppConfig,
+  onDismiss: () -> Unit,
+) {
+  val totalSecs = config.popupSeconds.coerceIn(2, 120)
+  var secondsLeft by remember(config.popupTitle, config.popupMessage) { mutableIntStateOf(totalSecs) }
+  LaunchedEffect(config.popupTitle, config.popupMessage, totalSecs) {
+    secondsLeft = totalSecs
+    while (secondsLeft > 0) {
+      delay(1_000L)
+      secondsLeft--
+    }
+    onDismiss()
+  }
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+  ) {
+    Surface(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+      shape = RoundedCornerShape(28.dp),
+      color = SurfaceWhite,
+      shadowElevation = 24.dp,
+    ) {
+      Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+          modifier = Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(NavyDeep, OceanBlue, SkyBright))).padding(horizontal = 18.dp, vertical = 14.dp),
+        ) {
+          Text(
+            config.popupTitle.ifBlank { "Announcement" },
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+            color = SurfaceWhite,
+            modifier = Modifier.align(Alignment.CenterStart).padding(end = 44.dp),
+          )
+          IconButton(
+            onClick = onDismiss,
+            modifier = Modifier.align(Alignment.CenterEnd).minimumInteractiveComponentSize(),
+          ) {
+            Icon(Icons.Filled.Close, contentDescription = "Close popup", tint = SurfaceWhite)
+          }
+        }
+        LinearProgressIndicator(
+          progress = { secondsLeft.toFloat() / totalSecs.toFloat() },
+          color = GoldAccent,
+          trackColor = IceBlue,
+          modifier = Modifier.fillMaxWidth().height(4.dp),
+        )
+        Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+          if (config.popupImageUrl.isNotBlank()) {
+            AsyncImage(
+              model = config.popupImageUrl,
+              contentDescription = config.popupTitle,
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(16.dp)),
+            )
+            Spacer(Modifier.height(14.dp))
+          }
+          Text(
+            config.popupMessage,
+            style = MaterialTheme.typography.bodyLarge,
+            color = TextPrimary,
+            textAlign = TextAlign.Center,
+          )
+          Spacer(Modifier.height(14.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              "Auto-closes in ${secondsLeft}s",
+              style = MaterialTheme.typography.labelMedium,
+              color = TextMuted,
+            )
+            Spacer(Modifier.width(12.dp))
+            Box(modifier = Modifier.width(130.dp)) {
+              GradientButton(text = "OK", onClick = onDismiss, testTag = "promo_popup_close")
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun PlanArtwork(
+  plan: PlanSpec,
+  size: androidx.compose.ui.unit.Dp,
+  modifier: Modifier = Modifier,
+) {
+  if (plan.imageUrl.isNotBlank()) {
+    AsyncImage(
+      model = plan.imageUrl,
+      contentDescription = plan.name,
+      contentScale = ContentScale.Crop,
+      modifier = modifier.size(size).clip(RoundedCornerShape(18.dp)),
+    )
+  } else {
+    AsyncImage(
+      model = plan.coinRes,
+      contentDescription = plan.name,
+      contentScale = ContentScale.Crop,
+      modifier = modifier.size(size).clip(CircleShape),
+    )
+  }
+}

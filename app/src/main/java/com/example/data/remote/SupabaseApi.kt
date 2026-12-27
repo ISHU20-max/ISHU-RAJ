@@ -4,12 +4,16 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Query
 
 interface SupabaseApi {
   // ---- Auth ----
   @POST("auth/v1/token?grant_type=password")
   suspend fun signInWithPassword(@Body body: SupabaseSignInBody): SupabaseAuthResponse
+
+  @POST("auth/v1/token?grant_type=refresh_token")
+  suspend fun refreshSession(@Body body: SupabaseRefreshBody): SupabaseAuthResponse
 
   @POST("auth/v1/signup")
   suspend fun signUp(@Body body: SupabaseSignUpBody): SupabaseAuthResponse
@@ -23,16 +27,25 @@ interface SupabaseApi {
   @POST("auth/v1/recover")
   suspend fun recoverPassword(@Body body: SupabaseRecoverBody)
 
+  @PUT("auth/v1/user")
+  suspend fun updateAuthPassword(@Body body: SupabaseUpdateUserBody): SupabaseAuthUserDto
+
   @POST("auth/v1/logout")
   suspend fun signOut()
 
-  // ---- Config ----
+  // ---- Config & Plans ----
   @GET("rest/v1/app_config?id=eq.1&select=*")
   suspend fun getAppConfig(): List<AppConfigDto>
+
+  @GET("rest/v1/plans?select=*&order=sort_order.asc,amount.asc")
+  suspend fun getCatalogPlans(): List<PlanDto>
 
   // ---- Profiles & State ----
   @GET("rest/v1/profiles?select=*")
   suspend fun getProfileById(@Query("id") idFilter: String): List<ProfileDto>
+
+  @GET("rest/v1/profiles?select=*&order=created_at.desc")
+  suspend fun getAllProfiles(): List<ProfileDto>
 
   @PATCH("rest/v1/profiles")
   suspend fun updateProfile(
@@ -42,6 +55,9 @@ interface SupabaseApi {
 
   @GET("rest/v1/user_state?select=*")
   suspend fun getUserState(@Query("user_id") userIdFilter: String): List<UserStateDto>
+
+  @GET("rest/v1/user_state?select=*")
+  suspend fun getAllUserStates(): List<UserStateDto>
 
   // ---- Deposits / Withdrawals / Ledger ----
   @GET("rest/v1/deposits?select=*&order=created_at.desc")
@@ -55,6 +71,9 @@ interface SupabaseApi {
 
   @GET("rest/v1/user_plans?select=*&order=started_at.desc")
   suspend fun getUserPlans(@Query("user_id") userIdFilter: String): List<UserPlanDto>
+
+  @GET("rest/v1/user_plans?select=*&order=started_at.desc")
+  suspend fun getAllUserPlans(): List<UserPlanDto>
 
   @GET("rest/v1/notifications?select=*&order=created_at.desc&limit=50")
   suspend fun getNotifications(@Query("user_id") userIdFilter: String): List<NotificationDto>
@@ -78,12 +97,21 @@ interface SupabaseApi {
   @POST("rest/v1/rpc/accrue_my_plan_earnings")
   suspend fun accrueMyPlanEarnings(): Map<String, Any>
 
+  @POST("rest/v1/rpc/get_my_referrals")
+  suspend fun getMyReferrals(): List<ReferralDto>
+
+  @POST("rest/v1/rpc/mark_all_notifications_read")
+  suspend fun markAllNotificationsRead()
+
   // ---- Admin RPC Endpoints ----
   @POST("rest/v1/rpc/admin_check_role")
   suspend fun adminCheckRole(): Boolean
 
   @POST("rest/v1/rpc/admin_get_overview")
   suspend fun adminGetOverview(): AdminOverviewDto
+
+  @POST("rest/v1/rpc/admin_get_users_full")
+  suspend fun adminGetUsersFull(): List<AdminUserFullDto>
 
   @POST("rest/v1/rpc/admin_review_deposit")
   suspend fun adminReviewDeposit(@Body body: AdminReviewDepositRpc): Map<String, Any>
@@ -93,4 +121,19 @@ interface SupabaseApi {
 
   @POST("rest/v1/rpc/admin_update_config")
   suspend fun adminUpdateConfig(@Body body: AdminUpdateConfigRpc): AppConfigDto
+
+  @POST("rest/v1/rpc/admin_update_config_v2")
+  suspend fun adminUpdateConfigV2(@Body body: AdminUpdateConfigV2Rpc): AppConfigDto
+
+  @POST("rest/v1/rpc/admin_upsert_plan")
+  suspend fun adminUpsertPlan(@Body body: AdminUpsertPlanRpc): PlanDto
+
+  @POST("rest/v1/rpc/admin_delete_plan")
+  suspend fun adminDeletePlan(@Body body: AdminDeletePlanRpc)
+
+  @POST("rest/v1/rpc/admin_broadcast_notification")
+  suspend fun adminBroadcastNotification(@Body body: AdminBroadcastNotificationRpc): Map<String, Any>
+
+  @POST("rest/v1/rpc/accrue_all_plan_earnings")
+  suspend fun adminCreditDueIncomeNow()
 }

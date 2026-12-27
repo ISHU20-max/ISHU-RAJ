@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,15 +19,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,7 +51,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.AppConfig
 import com.example.data.model.BackendMode
+import com.example.data.model.PlanSpec
 import com.example.data.model.RequestStatus
 import com.example.ui.CoimaxFormat
 import com.example.ui.CoimaxUiState
@@ -66,9 +68,13 @@ import com.example.ui.components.GradientButton
 import com.example.ui.components.GradientOceanHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.copyToClipboard
+import com.example.ui.screens.admin.AdminFullConfigTab
+import com.example.ui.screens.admin.AdminNotifyTab
+import com.example.ui.screens.admin.AdminPlansContent
+import com.example.ui.screens.admin.AdminPopupTab
+import com.example.ui.screens.admin.AdminUsersContent
 import com.example.ui.theme.BorderSoft
 import com.example.ui.theme.DangerRed
-import com.example.ui.theme.DividerLight
 import com.example.ui.theme.IceBlue
 import com.example.ui.theme.IceTint
 import com.example.ui.theme.InputBg
@@ -79,6 +85,7 @@ import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TextMuted
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminPanelScreen(
   state: CoimaxUiState,
@@ -89,6 +96,10 @@ fun AdminPanelScreen(
   onRefresh: () -> Unit,
   onReviewDeposit: (String, Boolean) -> Unit,
   onReviewWithdraw: (String, Boolean) -> Unit,
+  onUpsertPlan: (PlanSpec) -> Unit,
+  onDeletePlan: (String) -> Unit,
+  onBroadcastNotification: (String) -> Unit,
+  onCreditDueIncomeNow: () -> Unit,
   onUpdateConfig: (AppConfig) -> Unit,
 ) {
   val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -111,7 +122,7 @@ fun AdminPanelScreen(
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(20.dp))
-          Text("Admin Panel", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = SurfaceWhite)
+          Text("Admin Control Center", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = SurfaceWhite)
         }
         if (state.isAdminUnlocked) {
           IconButton(onClick = onRefresh, modifier = Modifier.testTag("admin_refresh_button")) {
@@ -135,26 +146,21 @@ fun AdminPanelScreen(
             Icon(Icons.Filled.Lock, contentDescription = null, tint = SkyPrimary, modifier = Modifier.size(42.dp))
             Spacer(Modifier.height(10.dp))
             Text(
-              text =
-                when {
-                  state.backendMode == BackendMode.SUPABASE_LIVE -> "Server Admin Check"
-                  state.adminNeedsSetup -> "Set Admin Passcode"
-                  else -> "Unlock Admin Panel"
-                },
+              text = when {
+                state.backendMode == BackendMode.SUPABASE_LIVE -> "Server Admin Check"
+                state.adminNeedsSetup -> "Set Admin Passcode"
+                else -> "Unlock Admin Panel"
+              },
               style = MaterialTheme.typography.titleLarge,
               color = NavyMid,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-              text =
-                when {
-                  state.backendMode == BackendMode.SUPABASE_LIVE ->
-                    "Access is verified server-side via Supabase RLS (profiles.role = 'admin')."
-                  state.adminNeedsSetup ->
-                    "First-time preview setup: create a local passcode (min 6 chars, stored PBKDF2-hashed)."
-                  else ->
-                    "Enter your admin passcode to manage deposits, withdrawals, and live config."
-                },
+              text = when {
+                state.backendMode == BackendMode.SUPABASE_LIVE -> "Access is verified server-side via Supabase RLS."
+                state.adminNeedsSetup -> "First-time preview setup: create a local passcode (min 6 chars)."
+                else -> "Enter your admin passcode to manage users, plans, pop-ups & payouts."
+              },
               style = MaterialTheme.typography.bodySmall,
               color = TextMuted,
               textAlign = TextAlign.Center,
@@ -195,160 +201,134 @@ fun AdminPanelScreen(
       return@Column
     }
 
-    // Tabs row
-    val tabs = listOf("Overview", "Deposits", "Withdraws", "Config")
+    val tabs = listOf("Overview", "Users", "Deposits", "Withdraws", "Plans", "Pop-up", "Notify", "Config")
     Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       tabs.forEachIndexed { idx, label ->
         val selected = selectedTab == idx
         Box(
-          modifier =
-            Modifier.weight(1f)
-              .minimumInteractiveComponentSize()
-              .clip(RoundedCornerShape(12.dp))
-              .background(if (selected) Brush.linearGradient(listOf(SkyPrimary, NavyMid)) else Brush.linearGradient(listOf(IceBlue, IceBlue)))
-              .clickable { selectedTab = idx }
-              .padding(vertical = 10.dp),
+          modifier = Modifier.testTag("admin_tab_${label.lowercase()}")
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) Brush.linearGradient(listOf(SkyPrimary, NavyMid)) else Brush.linearGradient(listOf(IceBlue, IceBlue)))
+            .clickable { selectedTab = idx }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
           contentAlignment = Alignment.Center,
         ) {
-          Text(label, style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp), color = if (selected) SurfaceWhite else OceanBlue)
+          Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp), color = if (selected) SurfaceWhite else OceanBlue)
         }
       }
     }
 
-    LazyColumn(
+    PullToRefreshBox(
+      isRefreshing = state.isRefreshing,
+      onRefresh = onRefresh,
       modifier = Modifier.fillMaxSize(),
-      contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      when (selectedTab) {
-        0 -> {
-          item {
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Text("System Status", style = MaterialTheme.typography.titleMedium, color = NavyMid)
-                BackendStatusChip(mode = state.backendMode)
-              }
-              Spacer(Modifier.height(8.dp))
-              Text("Supabase URL: ${state.supabaseUrlDisplay}", style = MaterialTheme.typography.bodySmall, color = TextMuted)
-              if (state.backendMode == BackendMode.LOCAL_PREVIEW) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                  "Add SUPABASE_ANON_KEY (your public anon/publishable key — never service_role) in AI Studio Secrets and run supabase/schema.sql to connect this app and admin panel to your live Supabase database.",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = OceanBlue,
-                )
-              }
-              Spacer(Modifier.height(12.dp))
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatBox("Users", "${state.adminOverview.totalUsers}", Modifier.weight(1f))
-                StatBox("Active Plans", "${state.adminOverview.activePlans}", Modifier.weight(1f))
-              }
-              Spacer(Modifier.height(8.dp))
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatBox("Pending Dep.", "${state.adminOverview.pendingDeposits}", Modifier.weight(1f))
-                StatBox("Pending Wit.", "${state.adminOverview.pendingWithdrawals}", Modifier.weight(1f))
-              }
-              Spacer(Modifier.height(8.dp))
-              StatBox("Approved Deposits Total", CoimaxFormat.rupee(state.adminOverview.totalApprovedDeposits), Modifier.fillMaxWidth())
-              Spacer(Modifier.height(12.dp))
-              GradientButton(text = "Lock Admin Panel", isDanger = true, onClick = onLock, testTag = "admin_lock_button")
-            }
-          }
-        }
-        1 -> {
-          if (state.adminDeposits.isEmpty()) {
+      LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        when (selectedTab) {
+          0 -> {
             item {
-              GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text("No deposit requests yet.", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
-              }
-            }
-          } else {
-            items(state.adminDeposits, key = { it.id }) { dep ->
-              GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+              GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                 Row(
                   modifier = Modifier.fillMaxWidth(),
                   horizontalArrangement = Arrangement.SpaceBetween,
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text("${dep.userName} (${dep.userUid})", style = MaterialTheme.typography.titleSmall, color = NavyMid)
-                    Text(CoimaxFormat.rupee(dep.amount), style = MaterialTheme.typography.titleLarge, color = SuccessGreen)
-                  }
-                  StatusPill(dep.status.raw)
+                  Text("System Status", style = MaterialTheme.typography.titleMedium, color = NavyMid)
+                  BackendStatusChip(mode = state.backendMode)
                 }
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                  Text("UTR: ${dep.utr}", style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.weight(1f))
-                  IconButton(onClick = { copyToClipboard(context, "UTR", dep.utr) }) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.cd_copy), tint = OceanBlue, modifier = Modifier.size(16.dp))
-                  }
+                Spacer(Modifier.height(12.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  StatBox("Users", "${state.adminOverview.totalUsers}", Modifier.weight(1f))
+                  StatBox("Active Plans", "${state.adminOverview.activePlans}", Modifier.weight(1f))
                 }
-                if (dep.status == RequestStatus.PENDING) {
-                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GradientButton("Approve", isSuccess = true, enabled = !state.isBusy, onClick = { onReviewDeposit(dep.id, true) }, modifier = Modifier.weight(1f))
-                    GradientButton("Reject", isDanger = true, enabled = !state.isBusy, onClick = { onReviewDeposit(dep.id, false) }, modifier = Modifier.weight(1f))
+                Spacer(Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  StatBox("Pending Dep.", "${state.adminOverview.pendingDeposits}", Modifier.weight(1f))
+                  StatBox("Pending Wit.", "${state.adminOverview.pendingWithdrawals}", Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(8.dp))
+                StatBox("Approved Deposits Total", CoimaxFormat.rupee(state.adminOverview.totalApprovedDeposits), Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
+                GradientButton(text = "Lock Admin Panel", isDanger = true, onClick = onLock, testTag = "admin_lock_button")
+              }
+            }
+          }
+          1 -> item { AdminUsersContent(users = state.adminUsers) }
+          2 -> {
+            if (state.adminDeposits.isEmpty()) {
+              item { GlassCard(Modifier.fillMaxWidth()) { Text("No deposit requests yet.", color = TextMuted) } }
+            } else {
+              items(state.adminDeposits, key = { it.id }) { dep ->
+                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text("${dep.userName} · UID: ${dep.userUid}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = NavyMid)
+                      Text(CoimaxFormat.rupee(dep.amount), style = MaterialTheme.typography.titleLarge, color = SuccessGreen)
+                    }
+                    StatusPill(dep.status.raw)
+                  }
+                  Spacer(Modifier.height(6.dp))
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("UTR: ${dep.utr}", style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { copyToClipboard(context, "UTR", dep.utr) }) {
+                      Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.cd_copy), tint = OceanBlue, modifier = Modifier.size(16.dp))
+                    }
+                  }
+                  if (dep.status == RequestStatus.PENDING) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                      GradientButton("Approve", isSuccess = true, enabled = !state.isBusy, onClick = { onReviewDeposit(dep.id, true) }, modifier = Modifier.weight(1f))
+                      GradientButton("Reject", isDanger = true, enabled = !state.isBusy, onClick = { onReviewDeposit(dep.id, false) }, modifier = Modifier.weight(1f))
+                    }
                   }
                 }
               }
             }
           }
-        }
-        2 -> {
-          if (state.adminWithdrawals.isEmpty()) {
-            item {
-              GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text("No withdrawal requests yet.", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
-              }
-            }
-          } else {
-            items(state.adminWithdrawals, key = { it.id }) { wit ->
-              GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text("${wit.userName} (${wit.userUid})", style = MaterialTheme.typography.titleSmall, color = NavyMid)
-                    Text(CoimaxFormat.rupee(wit.amount), style = MaterialTheme.typography.titleLarge, color = DangerRed)
+          3 -> {
+            if (state.adminWithdrawals.isEmpty()) {
+              item { GlassCard(Modifier.fillMaxWidth()) { Text("No withdrawal requests yet.", color = TextMuted) } }
+            } else {
+              items(state.adminWithdrawals, key = { it.id }) { wit ->
+                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text("${wit.userName} · UID: ${wit.userUid}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = NavyMid)
+                      Text(CoimaxFormat.rupee(wit.amount), style = MaterialTheme.typography.titleLarge, color = DangerRed)
+                    }
+                    StatusPill(wit.status.raw)
                   }
-                  StatusPill(wit.status.raw)
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                  Text("UPI: ${wit.upiId}", style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.weight(1f))
-                  IconButton(onClick = { copyToClipboard(context, "UPI", wit.upiId) }) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.cd_copy), tint = OceanBlue, modifier = Modifier.size(16.dp))
+                  Spacer(Modifier.height(6.dp))
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("UPI: ${wit.upiId}", style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { copyToClipboard(context, "UPI", wit.upiId) }) {
+                      Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.cd_copy), tint = OceanBlue, modifier = Modifier.size(16.dp))
+                    }
                   }
-                }
-                if (wit.status == RequestStatus.PENDING) {
-                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GradientButton("Mark Paid", isSuccess = true, enabled = !state.isBusy, onClick = { onReviewWithdraw(wit.id, true) }, modifier = Modifier.weight(1f))
-                    GradientButton("Reject & Refund", isDanger = true, enabled = !state.isBusy, onClick = { onReviewWithdraw(wit.id, false) }, modifier = Modifier.weight(1f))
+                  if (wit.status == RequestStatus.PENDING) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                      GradientButton("Mark Paid", isSuccess = true, enabled = !state.isBusy, onClick = { onReviewWithdraw(wit.id, true) }, modifier = Modifier.weight(1f))
+                      GradientButton("Reject & Refund", isDanger = true, enabled = !state.isBusy, onClick = { onReviewWithdraw(wit.id, false) }, modifier = Modifier.weight(1f))
+                    }
                   }
                 }
               }
             }
           }
+          4 -> item { AdminPlansContent(state.catalogPlans, state.isBusy, onUpsertPlan, onDeletePlan) }
+          5 -> item { AdminPopupTab(state.config, state.isBusy, onUpdateConfig) }
+          6 -> item { AdminNotifyTab(state.isBusy, onBroadcastNotification) }
+          7 -> item { AdminFullConfigTab(state.config, state.isBusy, onUpdateConfig, onCreditDueIncomeNow) }
         }
-        3 -> {
-          item {
-            AdminConfigForm(
-              config = state.config,
-              isBusy = state.isBusy,
-              onSave = onUpdateConfig,
-            )
-          }
-        }
+        item { Spacer(Modifier.height(96.dp)) }
       }
-      item { Spacer(Modifier.height(90.dp)) }
     }
   }
 }
@@ -362,74 +342,4 @@ private fun StatBox(label: String, value: String, modifier: Modifier = Modifier)
     Text(value, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold), color = OceanBlue)
     Text(label, style = MaterialTheme.typography.labelSmall, color = TextMuted)
   }
-}
-
-@Composable
-private fun AdminConfigForm(
-  config: AppConfig,
-  isBusy: Boolean,
-  onSave: (AppConfig) -> Unit,
-) {
-  var upi by remember(config.upiId) { mutableStateOf(config.upiId) }
-  var price by remember(config.tradePrice) { mutableStateOf(config.tradePrice.toString()) }
-  var refBonus by remember(config.refBonus) { mutableStateOf(config.refBonus.toInt().toString()) }
-  var dailyRate by remember(config.planDailyRate) { mutableStateOf((config.planDailyRate * 100).toString()) }
-  var planDays by remember(config.planDays) { mutableStateOf(config.planDays.toString()) }
-  var minDep by remember(config.minDep) { mutableStateOf(config.minDep.toInt().toString()) }
-  var minWit by remember(config.minWit) { mutableStateOf(config.minWit.toInt().toString()) }
-  var support by remember(config.supportTg) { mutableStateOf(config.supportTg) }
-
-  GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
-    Text("Platform Settings", style = MaterialTheme.typography.titleMedium, color = NavyMid)
-    Spacer(Modifier.height(10.dp))
-    ConfigField(upi, { upi = it }, "Deposit UPI ID")
-    ConfigField(price, { price = it }, "Live Trade Price (₹)", KeyboardType.Decimal)
-    ConfigField(refBonus, { refBonus = it }, "Referral Bonus (₹)", KeyboardType.Number)
-    ConfigField(dailyRate, { dailyRate = it }, "Plan Daily Rate (%)", KeyboardType.Decimal)
-    ConfigField(planDays, { planDays = it }, "Plan Duration (days)", KeyboardType.Number)
-    ConfigField(minDep, { minDep = it }, "Min Deposit (₹)", KeyboardType.Number)
-    ConfigField(minWit, { minWit = it }, "Min Withdrawal (₹)", KeyboardType.Number)
-    ConfigField(support, { support = it }, "Support Telegram URL")
-    HorizontalDivider(color = DividerLight, modifier = Modifier.padding(vertical = 8.dp))
-    GradientButton(
-      text = if (isBusy) "Saving..." else "Save Settings",
-      enabled = !isBusy,
-      onClick = {
-        onSave(
-          AppConfig(
-            upiId = upi.trim(),
-            tradePrice = price.toDoubleOrNull() ?: config.tradePrice,
-            refBonus = refBonus.toDoubleOrNull() ?: config.refBonus,
-            planDailyRate = (dailyRate.toDoubleOrNull() ?: (config.planDailyRate * 100)) / 100.0,
-            planDays = planDays.toIntOrNull() ?: config.planDays,
-            minDep = minDep.toDoubleOrNull() ?: config.minDep,
-            maxDep = config.maxDep,
-            minWit = minWit.toDoubleOrNull() ?: config.minWit,
-            maxWit = config.maxWit,
-            supportTg = support.trim(),
-          )
-        )
-      },
-      testTag = "admin_save_config_button",
-    )
-  }
-}
-
-@Composable
-private fun ConfigField(
-  value: String,
-  onValueChange: (String) -> Unit,
-  label: String,
-  keyboardType: KeyboardType = KeyboardType.Text,
-) {
-  OutlinedTextField(
-    value = value,
-    onValueChange = onValueChange,
-    label = { Text(label) },
-    singleLine = true,
-    keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-    shape = RoundedCornerShape(12.dp),
-    colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = InputBg, focusedContainerColor = InputBg, unfocusedBorderColor = BorderSoft, focusedBorderColor = SkyPrimary),
-    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-  )
 }

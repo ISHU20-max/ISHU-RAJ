@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,14 +52,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.data.model.PlanSpec
 import com.example.ui.CoimaxUiState
 import com.example.ui.CoimaxViewModel
-import com.example.ui.components.CoimaxAlertDialog
 import com.example.ui.components.CoimaxBottomNav
 import com.example.ui.components.CoimaxLogo
 import com.example.ui.components.CoimaxTab
 import com.example.ui.components.DepositDialog
+import com.example.ui.components.HomePromoPopupDialog
 import com.example.ui.components.LiquidGlassBackground
+import com.example.ui.components.PlanBuyConfirmDialog
+import com.example.ui.components.RichStatusPopup
 import com.example.ui.components.SupportFab
 import com.example.ui.components.WithdrawDialog
 import com.example.ui.screens.AdminPanelScreen
@@ -117,11 +118,35 @@ private fun CoimaxApp(vm: CoimaxViewModel = viewModel()) {
   val snackbarHostState = remember { SnackbarHostState() }
   var showDeposit by remember { mutableStateOf(false) }
   var showWithdraw by remember { mutableStateOf(false) }
+  var pendingBuyPlan by remember { mutableStateOf<PlanSpec?>(null) }
+  var promoShownKey by remember { mutableStateOf("") }
+  var showPromoPopup by remember { mutableStateOf(false) }
 
   LaunchedEffect(state.snackMessage) {
     val msg = state.snackMessage ?: return@LaunchedEffect
     snackbarHostState.showSnackbar(msg)
     vm.clearSnack()
+  }
+
+  // Trigger Admin Home Promo Pop-up once per message per session when active & unexpired
+  LaunchedEffect(
+    state.user?.id,
+    state.config.popupEnabled,
+    state.config.popupTitle,
+    state.config.popupMessage,
+    state.config.popupExpiresAtMs,
+  ) {
+    val uid = state.user?.id ?: return@LaunchedEffect
+    val cfg = state.config
+    val active =
+      cfg.popupEnabled &&
+        cfg.popupMessage.isNotBlank() &&
+        (cfg.popupExpiresAtMs == 0L || System.currentTimeMillis() <= cfg.popupExpiresAtMs)
+    val key = "$uid|${cfg.popupTitle}|${cfg.popupMessage}|${cfg.popupExpiresAtMs}"
+    if (active && promoShownKey != key) {
+      promoShownKey = key
+      showPromoPopup = true
+    }
   }
 
   val openSupport: () -> Unit = {
@@ -148,7 +173,7 @@ private fun CoimaxApp(vm: CoimaxViewModel = viewModel()) {
 
   Box(modifier = Modifier.fillMaxSize()) {
     when {
-      state.isBootstrapping -> CoimaxSplashScreen()
+      state.isBootstrapping -> CoimaxSplashScreen(state.config.appName, state.config.appLogoUrl)
       state.user == null -> {
         AuthScreen(
           state = state,
@@ -157,7 +182,8 @@ private fun CoimaxApp(vm: CoimaxViewModel = viewModel()) {
           onSignUp = vm::signUp,
           onVerifyOtp = vm::verifyOtp,
           onResendOtp = vm::resendOtp,
-          onResetPassword = vm::resetPassword,
+          onSendForgotOtp = vm::sendForgotOtp,
+          onConfirmForgotOtp = vm::confirmForgotOtp,
         )
       }
       else -> {
@@ -167,6 +193,7 @@ private fun CoimaxApp(vm: CoimaxViewModel = viewModel()) {
           snackbarHostState = snackbarHostState,
           onOpenDeposit = { showDeposit = true },
           onOpenWithdraw = { showWithdraw = true },
+          onRequestBuyPlan = { plan -> pendingBuyPlan = plan },
           onOpenSupport = openSupport,
         )
       }
@@ -181,13 +208,48 @@ private fun CoimaxApp(vm: CoimaxViewModel = viewModel()) {
       }
     }
 
-    state.modalAlert?.let { (title, message) ->
-      CoimaxAlertDialog(title = title, message = message, onDismiss = vm::dismissModal)
+    // Home Promo Pop-up configured by Admin
+    if (showPromoPopup && state.user != null) {
+      HomePromoPopupDialog(
+        config = state.config,
+        onDismiss = { showPromoPopup = false },
+      )
+    }
+
+    // Plan Buy Confirmation Pop-up
+    pendingBuyPlan?.let { plan ->
+      val user = state.user
+      if (user != null) {
+        PlanBuyConfirmDialog(
+          plan = plan,
+          walletBalance = user.balance,
+          onDismiss = { pendingBuyPlan = null },
+          onConfirm = {
+            pendingBuyPlan = null
+            vm.buyPlan(plan)
+          },
+        )
+      } else {
+        pendingBuyPlan = null
+      }
+    }
+
+    // Rich Status Pop-up (Green Tick Success / Insufficient Balance / Clean Error)
+    state.richPopup?.let { popup ->
+      RichStatusPopup(
+        popup = popup,
+        onDismiss = vm::dismissModal,
+        onDepositNow = {
+          vm.dismissModal()
+          showDeposit = true
+        },
+      )
     }
 
     if (showDeposit && state.user != null) {
       DepositDialog(
         config = state.config,
+        userUid = state.user!!.uid,
         isBusy = state.isBusy,
         onDismiss = { showDeposit = false },
         onSubmit = { amount, utr ->
@@ -213,7 +275,7 @@ private fun CoimaxApp(vm: CoimaxViewModel = viewModel()) {
 }
 
 @Composable
-private fun CoimaxSplashScreen() {
+private fun CoimaxSplashScreen(appName: String, logoUrl: String) {
   Box(
     modifier =
       Modifier.fillMaxSize()
@@ -221,9 +283,9 @@ private fun CoimaxSplashScreen() {
     contentAlignment = Alignment.Center,
   ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-      CoimaxLogo(size = 84.dp)
+      CoimaxLogo(size = 84.dp, logoUrl = logoUrl)
       Text(
-        text = stringResource(R.string.app_name),
+        text = appName.ifBlank { stringResource(R.string.app_name) },
         style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
         color = SurfaceWhite,
       )
@@ -239,6 +301,7 @@ private fun AuthenticatedShell(
   snackbarHostState: SnackbarHostState,
   onOpenDeposit: () -> Unit,
   onOpenWithdraw: () -> Unit,
+  onRequestBuyPlan: (PlanSpec) -> Unit,
   onOpenSupport: () -> Unit,
 ) {
   val navController = rememberNavController()
@@ -285,185 +348,204 @@ private fun AuthenticatedShell(
 
   LiquidGlassBackground {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-    val isExpanded = maxWidth >= 840.dp
-    val showBottomNav = !isExpanded && currentRoute != CoimaxRoute.ADMIN
+      val isExpanded = maxWidth >= 840.dp
+      val showBottomNav = !isExpanded && currentRoute != CoimaxRoute.ADMIN
 
-    val navHostContent: @Composable (Modifier) -> Unit = { hostModifier ->
-      NavHost(
-        navController = navController,
-        startDestination = CoimaxRoute.HOME,
-        modifier = hostModifier,
-        enterTransition = { fadeIn() },
-        exitTransition = { fadeOut() },
-      ) {
-        composable(CoimaxRoute.HOME) {
-          HomeScreen(
-            state = state,
-            onToggleHideBalance = vm::toggleHideBalance,
-            onOpenDeposit = onOpenDeposit,
-            onOpenWithdraw = onOpenWithdraw,
-            onOpenTrade = { navigateTo(CoimaxRoute.TRADE) },
-            onOpenHistory = { navigateTo(CoimaxRoute.HISTORY) },
-            onOpenPlans = { navigateTo(CoimaxRoute.PLANS) },
-            onOpenRefer = { navigateTo(CoimaxRoute.TEAM) },
-            onOpenNotifications = { navigateTo(CoimaxRoute.NOTIFICATIONS) },
-            onBuyPlan = { plan -> vm.buyPlan(plan.amount, plan.name) },
-          )
-        }
-        composable(CoimaxRoute.PLANS) {
-          PlansScreen(
-            state = state,
-            onBack = goBack,
-            onBuyPlan = { plan -> vm.buyPlan(plan.amount, plan.name) },
-          )
-        }
-        composable(CoimaxRoute.SCRATCH) {
-          ScratchScreen(
-            state = state,
-            onBack = goBack,
-            onClaimScratch = vm::claimScratchCard,
-          )
-        }
-        composable(CoimaxRoute.TEAM) {
-          ReferScreen(
-            state = state,
-            onBack = goBack,
-          )
-        }
-        composable(CoimaxRoute.PROFILE) {
-          ProfileScreen(
-            state = state,
-            onBack = goBack,
-            onOpenDeposit = onOpenDeposit,
-            onOpenWithdraw = onOpenWithdraw,
-            onNavigate = navigateTo,
-            onUpdateName = vm::updateDisplayName,
-            onSaveUpi = vm::saveUpiId,
-            onUpdateAvatar = vm::updateAvatarUri,
-            onOpenAdmin = { navigateTo(CoimaxRoute.ADMIN) },
-            onLogout = vm::signOut,
-          )
-        }
-        composable(CoimaxRoute.TRADE) {
-          TradeScreen(
-            state = state,
-            onBack = goBack,
-            onTrade = vm::tradeCoin,
-          )
-        }
-        composable(CoimaxRoute.HISTORY) {
-          HistoryScreen(state = state, onBack = goBack)
-        }
-        composable(CoimaxRoute.NOTIFICATIONS) {
-          NotificationsScreen(state = state, onBack = goBack)
-        }
-        composable(CoimaxRoute.TERMS) {
-          TermsScreen(onBack = goBack)
-        }
-        composable(CoimaxRoute.ADMIN) {
-          AdminPanelScreen(
-            state = state,
-            onBack = goBack,
-            onPrepare = vm::prepareAdminPanel,
-            onClaimOrUnlock = vm::claimOrUnlockAdmin,
-            onLock = vm::lockAdmin,
-            onRefresh = vm::refreshAdminData,
-            onReviewDeposit = vm::reviewDeposit,
-            onReviewWithdraw = vm::reviewWithdraw,
-            onUpdateConfig = vm::updateGlobalConfig,
-          )
-        }
-      }
-    }
-
-    if (isExpanded) {
-      Row(modifier = Modifier.fillMaxSize()) {
-        NavigationRail(
-          containerColor = LiquidNavTop,
-          header = {
-            Column(
-              modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-              CoimaxLogo(size = 42.dp)
-            }
-          },
-          modifier = Modifier.fillMaxHeight().testTag("coimax_nav_rail"),
+      val navHostContent: @Composable (Modifier) -> Unit = { hostModifier ->
+        NavHost(
+          navController = navController,
+          startDestination = CoimaxRoute.HOME,
+          modifier = hostModifier,
+          enterTransition = { fadeIn() },
+          exitTransition = { fadeOut() },
         ) {
-          CoimaxTab.entries.forEach { tab ->
-            val selected = currentRoute == tab.route
-            val label = stringResource(tab.labelRes)
-            NavigationRailItem(
-              selected = selected,
-              onClick = { navigateTo(tab.route) },
-              icon = {
-                Icon(
-                  imageVector = if (selected) tab.iconSelected else tab.iconUnselected,
-                  contentDescription = label,
-                )
-              },
-              label = { Text(label, maxLines = 1) },
-              colors =
-                NavigationRailItemDefaults.colors(
-                  selectedIconColor = SkyPrimary,
-                  selectedTextColor = SkyPrimary,
-                  indicatorColor = IceBlue,
-                  unselectedIconColor = TextMuted,
-                  unselectedTextColor = TextMuted,
-                ),
-              modifier = Modifier.testTag("rail_item_${tab.route}"),
+          composable(CoimaxRoute.HOME) {
+            HomeScreen(
+              state = state,
+              onRefresh = vm::refreshAll,
+              onToggleHideBalance = vm::toggleHideBalance,
+              onOpenDeposit = onOpenDeposit,
+              onOpenWithdraw = onOpenWithdraw,
+              onOpenTrade = { navigateTo(CoimaxRoute.TRADE) },
+              onOpenHistory = { navigateTo(CoimaxRoute.HISTORY) },
+              onOpenPlans = { navigateTo(CoimaxRoute.PLANS) },
+              onOpenRefer = { navigateTo(CoimaxRoute.TEAM) },
+              onOpenNotifications = { navigateTo(CoimaxRoute.NOTIFICATIONS) },
+              onBuyPlan = onRequestBuyPlan,
+            )
+          }
+          composable(CoimaxRoute.PLANS) {
+            PlansScreen(
+              state = state,
+              onRefresh = vm::refreshAll,
+              onBack = goBack,
+              onBuyPlan = onRequestBuyPlan,
+            )
+          }
+          composable(CoimaxRoute.SCRATCH) {
+            ScratchScreen(
+              state = state,
+              onRefresh = vm::refreshAll,
+              onBack = goBack,
+              onClaimScratch = vm::claimScratchCard,
+            )
+          }
+          composable(CoimaxRoute.TEAM) {
+            ReferScreen(
+              state = state,
+              onRefresh = vm::refreshAll,
+              onBack = goBack,
+            )
+          }
+          composable(CoimaxRoute.PROFILE) {
+            ProfileScreen(
+              state = state,
+              onRefresh = vm::refreshAll,
+              onBack = goBack,
+              onOpenDeposit = onOpenDeposit,
+              onOpenWithdraw = onOpenWithdraw,
+              onNavigate = navigateTo,
+              onSaveUpi = vm::saveUpiId,
+              onUpdateAvatar = vm::updateAvatarUri,
+              onOpenAdmin = { navigateTo(CoimaxRoute.ADMIN) },
+              onLogout = vm::signOut,
+            )
+          }
+          composable(CoimaxRoute.TRADE) {
+            TradeScreen(
+              state = state,
+              onRefresh = vm::refreshAll,
+              onToggleTradeMode = vm::setAutoTradeMode,
+              onBack = goBack,
+              onTrade = vm::tradeCoin,
+            )
+          }
+          composable(CoimaxRoute.HISTORY) {
+            HistoryScreen(
+              state = state,
+              onRefresh = vm::refreshAll,
+              onBack = goBack,
+            )
+          }
+          composable(CoimaxRoute.NOTIFICATIONS) {
+            NotificationsScreen(
+              state = state,
+              onRefresh = vm::refreshAll,
+              onMarkAllRead = vm::markAllNotificationsRead,
+              onBack = goBack,
+            )
+          }
+          composable(CoimaxRoute.TERMS) {
+            TermsScreen(onBack = goBack)
+          }
+          composable(CoimaxRoute.ADMIN) {
+            AdminPanelScreen(
+              state = state,
+              onBack = goBack,
+              onPrepare = vm::prepareAdminPanel,
+              onClaimOrUnlock = vm::claimOrUnlockAdmin,
+              onLock = vm::lockAdmin,
+              onRefresh = vm::refreshAdminData,
+              onReviewDeposit = vm::reviewDeposit,
+              onReviewWithdraw = vm::reviewWithdraw,
+              onUpsertPlan = vm::adminUpsertPlan,
+              onDeletePlan = vm::adminDeletePlan,
+              onBroadcastNotification = vm::adminBroadcastNotification,
+              onCreditDueIncomeNow = vm::adminCreditDueIncomeNow,
+              onUpdateConfig = vm::updateGlobalConfig,
             )
           }
         }
-        Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-          navHostContent(Modifier.fillMaxSize().widthIn(max = 600.dp))
+      }
+
+      if (isExpanded) {
+        Row(modifier = Modifier.fillMaxSize()) {
+          NavigationRail(
+            containerColor = LiquidNavTop,
+            header = {
+              Column(
+                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+              ) {
+                CoimaxLogo(size = 42.dp, logoUrl = state.config.appLogoUrl)
+              }
+            },
+            modifier = Modifier.fillMaxHeight().testTag("coimax_nav_rail"),
+          ) {
+            CoimaxTab.entries.forEach { tab ->
+              val selected = currentRoute == tab.route
+              val label = stringResource(tab.labelRes)
+              NavigationRailItem(
+                selected = selected,
+                onClick = { navigateTo(tab.route) },
+                icon = {
+                  Icon(
+                    imageVector = if (selected) tab.iconSelected else tab.iconUnselected,
+                    contentDescription = label,
+                  )
+                },
+                label = { Text(label, maxLines = 1) },
+                colors =
+                  NavigationRailItemDefaults.colors(
+                    selectedIconColor = SkyPrimary,
+                    selectedTextColor = SkyPrimary,
+                    indicatorColor = IceBlue,
+                    unselectedIconColor = TextMuted,
+                    unselectedTextColor = TextMuted,
+                  ),
+                modifier = Modifier.testTag("rail_item_${tab.route}"),
+              )
+            }
+          }
+          Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+            navHostContent(Modifier.fillMaxSize().widthIn(max = 600.dp))
+            if (showSupportFab) {
+              SupportFab(
+                onClick = onOpenSupport,
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp),
+              )
+            }
+            SnackbarHost(
+              hostState = snackbarHostState,
+              modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
+            ) { data ->
+              CoimaxSnackbar(message = data.visuals.message)
+            }
+          }
+        }
+      } else {
+        Box(modifier = Modifier.fillMaxSize()) {
+          navHostContent(Modifier.fillMaxSize().widthIn(max = 600.dp).align(Alignment.TopCenter))
+
           if (showSupportFab) {
             SupportFab(
               onClick = onOpenSupport,
-              modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp),
+              modifier =
+                Modifier.align(Alignment.BottomEnd)
+                  .navigationBarsPadding()
+                  .padding(end = 16.dp, bottom = if (showBottomNav) 108.dp else 20.dp),
             )
           }
+
+          if (showBottomNav) {
+            CoimaxBottomNav(
+              currentRoute = currentRoute,
+              onNavigate = navigateTo,
+              modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 600.dp),
+            )
+          }
+
           SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
+            modifier =
+              Modifier.align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = if (showBottomNav) 108.dp else 18.dp),
           ) { data ->
             CoimaxSnackbar(message = data.visuals.message)
           }
         }
       }
-    } else {
-      Box(modifier = Modifier.fillMaxSize()) {
-        navHostContent(Modifier.fillMaxSize().widthIn(max = 600.dp).align(Alignment.TopCenter))
-
-        if (showSupportFab) {
-          SupportFab(
-            onClick = onOpenSupport,
-            modifier =
-              Modifier.align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 16.dp, bottom = if (showBottomNav) 108.dp else 20.dp),
-          )
-        }
-
-        if (showBottomNav) {
-          CoimaxBottomNav(
-            currentRoute = currentRoute,
-            onNavigate = navigateTo,
-            modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 600.dp),
-          )
-        }
-
-        SnackbarHost(
-          hostState = snackbarHostState,
-          modifier =
-            Modifier.align(Alignment.BottomCenter)
-              .navigationBarsPadding()
-              .padding(start = 16.dp, end = 16.dp, bottom = if (showBottomNav) 108.dp else 18.dp),
-        ) { data ->
-          CoimaxSnackbar(message = data.visuals.message)
-        }
-      }
-    }
     }
   }
 }

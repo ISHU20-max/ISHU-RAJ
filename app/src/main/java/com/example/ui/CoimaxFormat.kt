@@ -87,4 +87,17 @@ object CoimaxFormat {
       }.parse(dateNoFrac.take(10))?.time
     }.getOrNull() ?: System.currentTimeMillis()
   }
+
+  fun formatIsoUtc(epochMs: Long): String =
+    SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+      timeZone = TimeZone.getTimeZone("UTC")
+    }.format(Date(epochMs))
+
+  fun formatCountdown(totalSeconds: Long): String {
+    val s = totalSeconds.coerceAtLeast(0L)
+    val h = s / 3600L
+    val m = (s % 3600L) / 60L
+    val sec = s % 60L
+    return String.format(Locale.US, "%02d:%02d:%02d", h, m, sec)
+  }
 }

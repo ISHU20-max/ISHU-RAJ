@@ -8,14 +8,16 @@ import androidx.room.RoomDatabase
 @Database(
   entities = [
     ConfigEntity::class,
+    PlanEntity::class,
     UserEntity::class,
+    ReferralEventEntity::class,
     ActivePlanEntity::class,
     DepositEntity::class,
     WithdrawEntity::class,
     LedgerEntity::class,
     NotificationEntity::class,
   ],
-  version = 1,
+  version = 2,
   exportSchema = false,
 )
 abstract class CoimaxDatabase : RoomDatabase() {
@@ -33,6 +35,7 @@ abstract class CoimaxDatabase : RoomDatabase() {
                 CoimaxDatabase::class.java,
                 "coimax_local.db",
               )
+              .fallbackToDestructiveMigration(true)
               .build()
               .also { instance = it }
         }
