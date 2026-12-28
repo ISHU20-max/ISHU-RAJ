@@ -56,7 +56,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.data.remote.ImageUploadHelper
+import com.example.ui.theme.LocalCoimaxGlass
 import com.example.R
 import com.example.data.model.AppConfig
 import com.example.data.model.PlanSpec
@@ -337,6 +345,11 @@ fun HomePromoPopupDialog(
   config: AppConfig,
   onDismiss: () -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
+  val context = LocalContext.current
+  val popupAspect = ImageUploadHelper.parseAspectRatio(config.popupImageRatio) ?: (16f / 9f)
+  val isPortrait = popupAspect < 0.9f
+  val isSquare = popupAspect in 0.9f..1.1f
   val totalSecs = config.popupSeconds.coerceIn(2, 120)
   var secondsLeft by remember(config.popupTitle, config.popupMessage) { mutableIntStateOf(totalSecs) }
   LaunchedEffect(config.popupTitle, config.popupMessage, totalSecs) {
@@ -352,15 +365,25 @@ fun HomePromoPopupDialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
+    val dialogWidthMod =
+      when {
+        isPortrait -> Modifier.widthIn(max = 300.dp).fillMaxWidth().padding(horizontal = 16.dp)
+        isSquare -> Modifier.widthIn(max = 340.dp).fillMaxWidth().padding(horizontal = 18.dp)
+        else -> Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(horizontal = 20.dp)
+      }
     Surface(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+      modifier = dialogWidthMod,
       shape = RoundedCornerShape(28.dp),
-      color = SurfaceWhite,
+      color = if (glass.isDark) Color(0xFF151C28) else SurfaceWhite,
+      border = if (glass.isDark) BorderStroke(1.dp, glass.glassBorderTop) else null,
       shadowElevation = 24.dp,
     ) {
       Column(modifier = Modifier.fillMaxWidth()) {
         Box(
-          modifier = Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(NavyDeep, OceanBlue, SkyBright))).padding(horizontal = 18.dp, vertical = 14.dp),
+          modifier = Modifier.fillMaxWidth().background(
+            if (glass.isDark) Brush.linearGradient(listOf(Color(0xFF05070B), Color(0xFF1F2937), Color(0xFF374151)))
+            else Brush.linearGradient(listOf(NavyDeep, OceanBlue, SkyBright))
+          ).padding(horizontal = 18.dp, vertical = 14.dp),
         ) {
           Text(
             config.popupTitle.ifBlank { "Announcement" },
@@ -378,17 +401,28 @@ fun HomePromoPopupDialog(
         LinearProgressIndicator(
           progress = { secondsLeft.toFloat() / totalSecs.toFloat() },
           color = GoldAccent,
-          trackColor = IceBlue,
+          trackColor = glass.chipBg,
           modifier = Modifier.fillMaxWidth().height(4.dp),
         )
-        Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(modifier = Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
           if (config.popupImageUrl.isNotBlank()) {
-            AsyncImage(
-              model = config.popupImageUrl,
-              contentDescription = config.popupTitle,
-              contentScale = ContentScale.Crop,
-              modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(16.dp)),
-            )
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 120.dp, max = if (isPortrait) 380.dp else 300.dp)
+                .aspectRatio(popupAspect, matchHeightConstraintsFirst = isPortrait)
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (glass.isDark) Color(0xFF0B0F17) else IceBlue.copy(alpha = 0.65f))
+                .border(1.dp, glass.border.copy(alpha = 0.6f), RoundedCornerShape(16.dp)),
+              contentAlignment = Alignment.Center,
+            ) {
+              AsyncImage(
+                model = ImageRequest.Builder(context).data(config.popupImageUrl).crossfade(true).build(),
+                contentDescription = config.popupTitle,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+              )
+            }
             Spacer(Modifier.height(14.dp))
           }
           Text(
@@ -425,18 +459,29 @@ fun PlanArtwork(
   size: androidx.compose.ui.unit.Dp,
   modifier: Modifier = Modifier,
 ) {
+  val glass = LocalCoimaxGlass.current
+  val context = LocalContext.current
   if (plan.imageUrl.isNotBlank()) {
-    AsyncImage(
-      model = plan.imageUrl,
-      contentDescription = plan.name,
-      contentScale = ContentScale.Crop,
-      modifier = modifier.size(size).clip(RoundedCornerShape(18.dp)),
-    )
+    Box(
+      modifier = modifier
+        .size(size)
+        .clip(RoundedCornerShape(18.dp))
+        .background(if (glass.isDark) Color(0xFF1F2937) else IceBlue.copy(alpha = 0.7f))
+        .border(1.dp, glass.border.copy(alpha = 0.55f), RoundedCornerShape(18.dp)),
+      contentAlignment = Alignment.Center,
+    ) {
+      AsyncImage(
+        model = ImageRequest.Builder(context).data(plan.imageUrl).crossfade(true).build(),
+        contentDescription = plan.name,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize(),
+      )
+    }
   } else {
     AsyncImage(
       model = plan.coinRes,
       contentDescription = plan.name,
-      contentScale = ContentScale.Crop,
+      contentScale = ContentScale.Fit,
       modifier = modifier.size(size).clip(CircleShape),
     )
   }

@@ -34,6 +34,7 @@ import com.example.data.remote.AdminReviewWithdrawRpc
 import com.example.data.remote.AdminUpdateConfigRpc
 import com.example.data.remote.AdminUpdateConfigV2Rpc
 import com.example.data.remote.AdminUpsertPlanRpc
+import com.example.data.remote.AppConfigExtrasPatchBody
 import com.example.data.remote.BuyPlanRpc
 import com.example.data.remote.ProfileDto
 import com.example.data.remote.ProfilePatchBody
@@ -578,6 +579,8 @@ class CoimaxRepository(
     require(dao.getDepositByUtr(cleanUtr) == null) { "This UTR has already been submitted." }
     val user = dao.getUserById(userId) ?: error("User not found.")
     val now = System.currentTimeMillis()
+    val autoApprove = cfg.depositMode == "auto"
+    val status = if (autoApprove) RequestStatus.APPROVED else RequestStatus.PENDING
     dao.insertDeposit(
       DepositEntity(
         id = "DEP$now",
@@ -586,17 +589,28 @@ class CoimaxRepository(
         userName = user.name,
         amount = amount,
         utr = cleanUtr,
-        status = RequestStatus.PENDING.raw,
+        status = status.raw,
         createdAtMs = now,
       )
     )
-    dao.insertLedger(
-      LedgerEntity(UUID.randomUUID().toString(), userId, "Deposit pending", amount, "UTR: $cleanUtr", "pending", now)
-    )
-    dao.insertNotification(
-      NotificationEntity(UUID.randomUUID().toString(), userId, "Deposit ₹${amount.roundToInt()} submitted – pending verification", false, now)
-    )
-    "Deposit of ₹${amount.roundToInt()} submitted! Pending verification."
+    if (autoApprove) {
+      dao.updateUser(user.copy(balance = user.balance + amount))
+      dao.insertLedger(
+        LedgerEntity(UUID.randomUUID().toString(), userId, "Deposit approved", amount, "UTR: $cleanUtr", "approved", now)
+      )
+      dao.insertNotification(
+        NotificationEntity(UUID.randomUUID().toString(), userId, "Deposit ₹${amount.roundToInt()} approved & credited!", false, now)
+      )
+      "Deposit of ₹${amount.roundToInt()} approved & credited instantly!"
+    } else {
+      dao.insertLedger(
+        LedgerEntity(UUID.randomUUID().toString(), userId, "Deposit pending", amount, "UTR: $cleanUtr", "pending", now)
+      )
+      dao.insertNotification(
+        NotificationEntity(UUID.randomUUID().toString(), userId, "Deposit ₹${amount.roundToInt()} submitted – pending verification", false, now)
+      )
+      "Deposit of ₹${amount.roundToInt()} submitted! Pending verification."
+    }
   }
 
   suspend fun submitWithdraw(userId: String, amount: Double, upiId: String): Result<String> = safeCall {
@@ -615,6 +629,8 @@ class CoimaxRepository(
     val user = dao.getUserById(userId) ?: error("User not found.")
     require(user.balance >= amount) { "Insufficient balance. Available: ₹${user.balance.roundToInt()}" }
     val now = System.currentTimeMillis()
+    val autoPaid = cfg.withdrawMode == "auto"
+    val status = if (autoPaid) RequestStatus.APPROVED else RequestStatus.PENDING
     dao.updateUser(user.copy(balance = user.balance - amount, savedUpi = cleanUpi))
     dao.insertWithdraw(
       WithdrawEntity(
@@ -624,17 +640,27 @@ class CoimaxRepository(
         userName = user.name,
         amount = amount,
         upiId = cleanUpi,
-        status = RequestStatus.PENDING.raw,
+        status = status.raw,
         createdAtMs = now,
       )
     )
-    dao.insertLedger(
-      LedgerEntity(UUID.randomUUID().toString(), userId, "Withdraw pending", -amount, "UPI: $cleanUpi", "pending", now)
-    )
-    dao.insertNotification(
-      NotificationEntity(UUID.randomUUID().toString(), userId, "Withdrawal ₹${amount.roundToInt()} submitted – pending payout", false, now)
-    )
-    "Withdrawal of ₹${amount.roundToInt()} submitted and pending payout."
+    if (autoPaid) {
+      dao.insertLedger(
+        LedgerEntity(UUID.randomUUID().toString(), userId, "Withdraw approved", -amount, "Paid to $cleanUpi", "approved", now)
+      )
+      dao.insertNotification(
+        NotificationEntity(UUID.randomUUID().toString(), userId, "Withdrawal ₹${amount.roundToInt()} processed & paid!", false, now)
+      )
+      "Withdrawal of ₹${amount.roundToInt()} processed automatically!"
+    } else {
+      dao.insertLedger(
+        LedgerEntity(UUID.randomUUID().toString(), userId, "Withdraw pending", -amount, "UPI: $cleanUpi", "pending", now)
+      )
+      dao.insertNotification(
+        NotificationEntity(UUID.randomUUID().toString(), userId, "Withdrawal ₹${amount.roundToInt()} submitted – pending payout", false, now)
+      )
+      "Withdrawal of ₹${amount.roundToInt()} submitted and pending payout."
+    }
   }
 
   suspend fun buyPlan(userId: String, plan: PlanSpec): Result<String> = safeCall {
@@ -766,7 +792,7 @@ class CoimaxRepository(
     require(hasDaily || hasExtra) { "No scratch cards left today." }
 
     val usedToday = if (user.scratchDay == today) user.scratchUsedToday else 0
-    val reward = if (usedToday == 0) 50 else 49
+    val reward = kotlin.random.Random.nextInt(1, 51)
     val nextExtra = if (hasDaily) user.scratchExtra else max(0, user.scratchExtra - 1)
     val now = System.currentTimeMillis()
 
@@ -1106,6 +1132,43 @@ class CoimaxRepository(
     dao.deleteCatalogPlan(planId)
   }
 
+  suspend fun reorderCatalogPlans(reorderedCategoryPlans: List<PlanSpec>): Result<List<PlanSpec>> = safeCall {
+    if (reorderedCategoryPlans.isEmpty()) return@safeCall dao.getAllCatalogPlans().map { it.toModel() }
+    val category = reorderedCategoryPlans.first().category
+    val baseOrder = if (category == PlanCategory.VIP) 1000 else 0
+    val updated = reorderedCategoryPlans.mapIndexed { index, plan ->
+      plan.copy(sortOrder = baseOrder + index + 1)
+    }
+    val changed = reorderedCategoryPlans.zip(updated).filter { (old, new) -> old.sortOrder != new.sortOrder }.map { it.second }
+
+    // Always persist locally immediately so UI & offline mode reflect the new order
+    dao.upsertCatalogPlans(updated.map { it.toEntity() })
+
+    if (supabase.isConfigured && changed.isNotEmpty()) {
+      changed.forEach { plan ->
+        withTokenRetry {
+          supabase.api!!.adminUpsertPlan(
+            AdminUpsertPlanRpc(
+              id = plan.id,
+              category = plan.category.raw,
+              amount = plan.amount.toDouble(),
+              name = plan.name,
+              dailyRate = plan.dailyRate,
+              durationValue = plan.durationValue,
+              durationUnit = plan.durationUnit.raw,
+              durationSeconds = plan.durationSeconds,
+              imageUrl = plan.imageUrl,
+              isGold = plan.isGold,
+              sortOrder = plan.sortOrder,
+              isActive = plan.isActive,
+            )
+          )
+        }
+      }
+    }
+    dao.getAllCatalogPlans().map { it.toModel() }
+  }
+
   suspend fun broadcastNotification(message: String): Result<String> = safeCall {
     val clean = message.trim()
     require(clean.length >= 3) { "Write a short notification message first." }
@@ -1196,8 +1259,30 @@ class CoimaxRepository(
         }
         cleanConfig
       }
-      dao.upsertConfig(updated.toEntity())
-      return@safeCall updated
+      val merged = updated.copy(
+        popupImageRatio = cleanConfig.popupImageRatio.ifBlank { "16:9" },
+        depositMode = cleanConfig.depositMode,
+        withdrawMode = cleanConfig.withdrawMode,
+        popupMode = cleanConfig.popupMode,
+        notifyMode = cleanConfig.notifyMode,
+        webPortalUrl = cleanConfig.webPortalUrl.trim(),
+      )
+      runCatching {
+        withTokenRetry {
+          supabase.api!!.patchAppConfigExtras(
+            AppConfigExtrasPatchBody(
+              popupImageRatio = merged.popupImageRatio,
+              depositMode = merged.depositMode,
+              withdrawMode = merged.withdrawMode,
+              popupMode = merged.popupMode,
+              notifyMode = merged.notifyMode,
+              webPortalUrl = merged.webPortalUrl,
+            )
+          )
+        }
+      }
+      dao.upsertConfig(merged.toEntity())
+      return@safeCall merged
     }
 
     dao.upsertConfig(cleanConfig.toEntity())

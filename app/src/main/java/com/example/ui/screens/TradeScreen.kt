@@ -1,9 +1,16 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,9 +30,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.TrendingDown
+import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +54,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -62,22 +70,26 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.CoimaxFormat
 import com.example.ui.CoimaxUiState
+import com.example.ui.components.AnimatedCounterText
+import com.example.ui.components.AnimatedPulseDot
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientButton
 import com.example.ui.components.SectionHeader
-import com.example.ui.theme.BorderSoft
+import com.example.ui.components.bounceScale
 import com.example.ui.theme.DangerBright
 import com.example.ui.theme.DangerRed
-import com.example.ui.theme.IceBlue
-import com.example.ui.theme.InputBg
+import com.example.ui.theme.DangerSoft
+import com.example.ui.theme.DangerSoftDark
+import com.example.ui.theme.LocalCoimaxGlass
 import com.example.ui.theme.NavyMid
-import com.example.ui.theme.OceanBlue
 import com.example.ui.theme.SkyBright
 import com.example.ui.theme.SkyPrimary
 import com.example.ui.theme.SuccessBright
 import com.example.ui.theme.SuccessGreen
+import com.example.ui.theme.SuccessSoft
+import com.example.ui.theme.SuccessSoftDark
 import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.TextMuted
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -87,10 +99,10 @@ import kotlin.math.min
 fun TradeScreen(
   state: CoimaxUiState,
   onRefresh: () -> Unit,
-  onToggleTradeMode: (Boolean) -> Unit,
   onBack: () -> Unit,
   onTrade: (Boolean, Int) -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
   val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
   val user = state.user
   val price = state.currentPrice
@@ -99,7 +111,13 @@ fun TradeScreen(
   var investText by remember { mutableStateOf("") }
   val qty = qtyText.toIntOrNull()?.coerceAtLeast(0) ?: 0
   val pnl = state.totalPnL
-  val isAutoMode = state.isAutoTradeMode
+
+  val series = if (state.priceHistory.size >= 2) state.priceHistory else listOf(price, price)
+  val firstPrice = series.first().coerceAtLeast(0.01)
+  val changePct = ((price - firstPrice) / firstPrice) * 100.0
+  val isUp = changePct >= 0.0
+  val highPrice = series.maxOrNull() ?: price
+  val lowPrice = series.minOrNull() ?: price
 
   PullToRefreshBox(
     isRefreshing = state.isRefreshing,
@@ -111,58 +129,90 @@ fun TradeScreen(
       contentPadding = PaddingValues(top = topInset + 10.dp, bottom = 116.dp),
     ) {
       item {
-        SectionHeader(title = "Trade", actionLabel = "Back", onAction = onBack)
+        SectionHeader(title = "Market", actionLabel = "Back", onAction = onBack)
         Spacer(Modifier.height(6.dp))
       }
       item {
         GlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp), cornerRadius = 24.dp) {
           Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            // Auto vs Manual Trade mode switch
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Surface(
-                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("trade_mode_auto"),
-                shape = RoundedCornerShape(12.dp),
-                color = if (isAutoMode) SuccessGreen else IceBlue,
-                onClick = { onToggleTradeMode(true) },
+            // Clean Market Status Header (zero admin/control terminology)
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                  .clip(RoundedCornerShape(14.dp))
+                  .background(if (glass.isDark) SuccessSoftDark else SuccessSoft)
+                  .padding(horizontal = 10.dp, vertical = 5.dp),
               ) {
-                Row(
-                  modifier = Modifier.padding(vertical = 10.dp),
-                  horizontalArrangement = Arrangement.Center,
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Icon(Icons.Filled.AutoMode, contentDescription = null, tint = if (isAutoMode) SurfaceWhite else OceanBlue, modifier = Modifier.size(16.dp))
-                  Spacer(Modifier.size(5.dp))
-                  Text("Auto Live", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp), color = if (isAutoMode) SurfaceWhite else OceanBlue)
-                }
+                AnimatedPulseDot(color = if (glass.isDark) SuccessBright else SuccessGreen, size = 6.dp)
+                Text(
+                  text = "LIVE MARKET",
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp),
+                  color = if (glass.isDark) SuccessBright else SuccessGreen,
+                )
               }
-              Surface(
-                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("trade_mode_manual"),
-                shape = RoundedCornerShape(12.dp),
-                color = if (!isAutoMode) NavyMid else IceBlue,
-                onClick = { onToggleTradeMode(false) },
+
+              val changeBg =
+                if (isUp) (if (glass.isDark) SuccessSoftDark else SuccessSoft)
+                else (if (glass.isDark) DangerSoftDark else DangerSoft)
+              val changeFg =
+                if (isUp) (if (glass.isDark) SuccessBright else SuccessGreen)
+                else (if (glass.isDark) DangerBright else DangerRed)
+
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                  .clip(RoundedCornerShape(12.dp))
+                  .background(changeBg)
+                  .padding(horizontal = 10.dp, vertical = 5.dp),
               ) {
-                Row(
-                  modifier = Modifier.padding(vertical = 10.dp),
-                  horizontalArrangement = Arrangement.Center,
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Icon(Icons.Filled.TouchApp, contentDescription = null, tint = if (!isAutoMode) SurfaceWhite else OceanBlue, modifier = Modifier.size(16.dp))
-                  Spacer(Modifier.size(5.dp))
-                  Text("Manual Price", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp), color = if (!isAutoMode) SurfaceWhite else OceanBlue)
-                }
+                Icon(
+                  imageVector = if (isUp) Icons.Filled.TrendingUp else Icons.Filled.TrendingDown,
+                  contentDescription = null,
+                  tint = changeFg,
+                  modifier = Modifier.size(14.dp),
+                )
+                Text(
+                  text = "${if (isUp) "+" else "−"}${"%.2f".format(abs(changePct))}%",
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                  color = changeFg,
+                )
               }
             }
 
             Spacer(Modifier.height(10.dp))
             Text(
-              text = if (isAutoMode) "Auto Live Market Feed" else "Manual Fixed Rate (Admin Controlled)",
-              style = MaterialTheme.typography.labelLarge,
-              color = if (isAutoMode) SuccessGreen else OceanBlue,
+              text = "CMX / INR Index",
+              style = MaterialTheme.typography.labelMedium,
+              color = glass.mutedText,
             )
-            Spacer(Modifier.height(2.dp))
-            Text(text = "₹${CoimaxFormat.price(price)}", style = MaterialTheme.typography.displaySmall, color = NavyMid)
-            Spacer(Modifier.height(10.dp))
+            AnimatedCounterText(
+              text = "₹${CoimaxFormat.price(price)}",
+              style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
+              color = glass.titleText,
+            )
 
+            Spacer(Modifier.height(10.dp))
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(glass.subtleBg)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              MiniMarketStat("24h High", "₹${CoimaxFormat.price(highPrice)}", if (glass.isDark) SuccessBright else SuccessGreen)
+              MiniMarketStat("24h Low", "₹${CoimaxFormat.price(lowPrice)}", if (glass.isDark) DangerBright else DangerRed)
+              MiniMarketStat("Open", "₹${CoimaxFormat.price(firstPrice)}", glass.titleText)
+            }
+
+            Spacer(Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               SegButton("Line", !candles, Modifier.weight(1f).testTag("chart_line_tab")) { candles = false }
               SegButton("Candles", candles, Modifier.weight(1f).testTag("chart_candles_tab")) { candles = true }
@@ -170,23 +220,29 @@ fun TradeScreen(
 
             Spacer(Modifier.height(10.dp))
             TradeChart(
-              prices = state.priceHistory,
+              prices = series,
               candles = candles,
-              modifier = Modifier.fillMaxWidth().height(164.dp)
+              isDark = glass.isDark,
+              modifier = Modifier.fillMaxWidth().height(176.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(Brush.verticalGradient(listOf(InputBg, IceBlue)))
-                .border(1.dp, BorderSoft, RoundedCornerShape(16.dp))
+                .background(
+                  Brush.verticalGradient(
+                    if (glass.isDark) listOf(Color(0xFF0A1A30), Color(0xFF0F2644))
+                    else listOf(glass.inputBg, glass.chipBg)
+                  )
+                )
+                .border(1.dp, glass.border, RoundedCornerShape(16.dp))
                 .padding(8.dp),
             )
 
             Spacer(Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-              TradeMetric("Balance", CoimaxFormat.rupee(user?.balance ?: 0.0), NavyMid)
-              TradeMetric("Coins", "${user?.coinQty ?: 0}", NavyMid)
+              TradeMetric("Balance", CoimaxFormat.rupee(user?.balance ?: 0.0), glass.titleText)
+              TradeMetric("Holdings", "${user?.coinQty ?: 0}", glass.titleText)
               TradeMetric(
                 "P/L",
-                "${if (pnl >= 0) "+" else "−"}${CoimaxFormat.rupee(kotlin.math.abs(pnl))}",
-                if (pnl < 0) DangerRed else SuccessGreen,
+                "${if (pnl >= 0) "+" else "−"}${CoimaxFormat.rupee(abs(pnl))}",
+                if (pnl < 0) (if (glass.isDark) DangerBright else DangerRed) else (if (glass.isDark) SuccessBright else SuccessGreen),
               )
             }
 
@@ -196,14 +252,24 @@ fun TradeScreen(
                 val maxQty = floor((user?.balance ?: 0.0) / max(0.01, price)).toInt().coerceAtLeast(1)
                 val target = if (chip == "Max") maxQty.toString() else chip
                 val selected = qtyText == target
+                val chipInteraction = remember { MutableInteractionSource() }
                 Surface(
-                  modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("qty_chip_${chip.lowercase()}"),
+                  modifier = Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .bounceScale(chipInteraction)
+                    .testTag("qty_chip_${chip.lowercase()}"),
                   shape = RoundedCornerShape(12.dp),
-                  color = if (selected) NavyMid else IceBlue,
+                  color = if (selected) (if (glass.isDark) SkyBright else NavyMid) else glass.chipBg,
+                  interactionSource = chipInteraction,
                   onClick = { qtyText = target; investText = "" },
                 ) {
                   Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                    Text(chip, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = if (selected) SurfaceWhite else OceanBlue)
+                    Text(
+                      chip,
+                      style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                      color = if (selected) (if (glass.isDark) Color(0xFF071529) else SurfaceWhite) else glass.accentText,
+                    )
                   }
                 }
               }
@@ -218,11 +284,11 @@ fun TradeScreen(
               Surface(
                 modifier = Modifier.size(48.dp).testTag("qty_minus_button"),
                 shape = RoundedCornerShape(12.dp),
-                color = IceBlue,
+                color = glass.chipBg,
                 onClick = { qtyText = max(1, qty - 1).toString() },
               ) {
                 Box(contentAlignment = Alignment.Center) {
-                  Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.cd_decrease_qty), tint = OceanBlue)
+                  Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.cd_decrease_qty), tint = glass.accentText)
                 }
               }
               OutlinedTextField(
@@ -232,17 +298,24 @@ fun TradeScreen(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = InputBg, focusedContainerColor = InputBg, unfocusedBorderColor = BorderSoft, focusedBorderColor = SkyPrimary),
+                colors = OutlinedTextFieldDefaults.colors(
+                  unfocusedContainerColor = glass.inputBg,
+                  focusedContainerColor = glass.inputBg,
+                  unfocusedBorderColor = glass.border,
+                  focusedBorderColor = SkyPrimary,
+                  focusedTextColor = glass.titleText,
+                  unfocusedTextColor = glass.titleText,
+                ),
                 modifier = Modifier.weight(1f).testTag("trade_qty_input"),
               )
               Surface(
                 modifier = Modifier.size(48.dp).testTag("qty_plus_button"),
                 shape = RoundedCornerShape(12.dp),
-                color = IceBlue,
+                color = glass.chipBg,
                 onClick = { qtyText = (qty + 1).toString() },
               ) {
                 Box(contentAlignment = Alignment.Center) {
-                  Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.cd_increase_qty), tint = OceanBlue)
+                  Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.cd_increase_qty), tint = glass.accentText)
                 }
               }
             }
@@ -255,11 +328,18 @@ fun TradeScreen(
                 val amt = investText.toDoubleOrNull() ?: 0.0
                 if (amt > 0 && price > 0) qtyText = floor(amt / price).toInt().coerceAtLeast(1).toString()
               },
-              label = { Text("Invest ₹ (auto-calculates quantity)") },
+              label = { Text("Invest ₹ (calculates quantity)") },
               singleLine = true,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
               shape = RoundedCornerShape(12.dp),
-              colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = InputBg, focusedContainerColor = InputBg, unfocusedBorderColor = BorderSoft, focusedBorderColor = SkyPrimary),
+              colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = glass.inputBg,
+                focusedContainerColor = glass.inputBg,
+                unfocusedBorderColor = glass.border,
+                focusedBorderColor = SkyPrimary,
+                focusedTextColor = glass.titleText,
+                unfocusedTextColor = glass.titleText,
+              ),
               modifier = Modifier.fillMaxWidth().testTag("trade_invest_input"),
             )
 
@@ -267,13 +347,14 @@ fun TradeScreen(
             val avgTxt =
               if ((user?.coinQty ?: 0) > 0) " · Avg ₹${CoimaxFormat.price((user?.coinCost ?: 0.0) / max(1, user?.coinQty ?: 1))}"
               else ""
-            Text("$qty coins ≈ ₹${CoimaxFormat.price(qty * price)}$avgTxt", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+            Text("$qty coins ≈ ₹${CoimaxFormat.price(qty * price)}$avgTxt", style = MaterialTheme.typography.bodySmall, color = glass.mutedText)
 
             Spacer(Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               GradientButton(
                 text = "Buy",
                 isSuccess = true,
+                isLoading = state.isBusy,
                 enabled = !state.isBusy && qty >= 1,
                 onClick = { onTrade(true, qty) },
                 modifier = Modifier.weight(1f),
@@ -299,7 +380,7 @@ fun TradeScreen(
               Text(
                 "Sell All (${user?.coinQty ?: 0})",
                 style = MaterialTheme.typography.labelLarge,
-                color = if ((user?.coinQty ?: 0) > 0) OceanBlue else TextMuted,
+                color = if ((user?.coinQty ?: 0) > 0) glass.accentText else glass.mutedText,
               )
             }
           }
@@ -310,38 +391,78 @@ fun TradeScreen(
 }
 
 @Composable
-private fun SegButton(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-  Box(
-    modifier = modifier.height(44.dp).clip(RoundedCornerShape(12.dp))
-      .background(if (selected) Brush.linearGradient(listOf(SkyPrimary, NavyMid)) else Brush.linearGradient(listOf(IceBlue, IceBlue)))
-      .clickable(onClick = onClick),
-    contentAlignment = Alignment.Center,
-  ) {
-    Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = if (selected) SurfaceWhite else OceanBlue)
+private fun MiniMarketStat(label: String, value: String, valueColor: Color) {
+  val glass = LocalCoimaxGlass.current
+  Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Text(label, style = MaterialTheme.typography.labelSmall, color = glass.mutedText)
+    Text(value, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold), color = valueColor)
   }
 }
 
 @Composable
-private fun TradeMetric(label: String, value: String, color: androidx.compose.ui.graphics.Color) {
+private fun SegButton(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+  val glass = LocalCoimaxGlass.current
+  Box(
+    modifier = modifier.height(44.dp).clip(RoundedCornerShape(12.dp))
+      .background(
+        if (selected) Brush.linearGradient(listOf(SkyPrimary, NavyMid))
+        else Brush.linearGradient(listOf(glass.chipBg, glass.chipBg))
+      )
+      .clickable(onClick = onClick),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = if (selected) SurfaceWhite else glass.accentText)
+  }
+}
+
+@Composable
+private fun TradeMetric(label: String, value: String, color: Color) {
+  val glass = LocalCoimaxGlass.current
   Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Text(label, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+    Text(label, style = MaterialTheme.typography.labelSmall, color = glass.mutedText)
     Text(value, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = color)
   }
 }
 
 @Composable
-private fun TradeChart(prices: List<Double>, candles: Boolean, modifier: Modifier = Modifier) {
+private fun TradeChart(
+  prices: List<Double>,
+  candles: Boolean,
+  isDark: Boolean,
+  modifier: Modifier = Modifier,
+) {
   val cd = stringResource(R.string.cd_trade_chart)
   val series = if (prices.size >= 2) prices else listOf(100.0, 100.0)
+  val pulseTransition = rememberInfiniteTransition(label = "chart_pulse")
+  val pulseRadius by pulseTransition.animateFloat(
+    initialValue = 8f,
+    targetValue = 20f,
+    animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Restart),
+    label = "chart_r",
+  )
+  val pulseAlpha by pulseTransition.animateFloat(
+    initialValue = 0.55f,
+    targetValue = 0f,
+    animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Restart),
+    label = "chart_a",
+  )
+  val gridColor = if (isDark) Color(0x22FFFFFF) else Color(0x180B2545)
+
   Canvas(modifier = modifier.semantics { contentDescription = cd }) {
     val lo = series.minOrNull() ?: 0.0
     val hi = series.maxOrNull() ?: 1.0
     val range = max(0.5, hi - lo)
     val w = size.width
     val h = size.height
-    val topPad = h * 0.1f
+    val topPad = h * 0.12f
     val bottomPad = h * 0.12f
     val usableH = h - topPad - bottomPad
+
+    // Subtle horizontal gridlines
+    for (g in 0..3) {
+      val gy = topPad + (usableH / 3f) * g
+      drawLine(gridColor, Offset(0f, gy), Offset(w, gy), strokeWidth = 1.5f)
+    }
 
     fun yFor(v: Double): Float = (topPad + usableH * (1.0 - (v - lo) / range)).toFloat()
 
@@ -363,9 +484,14 @@ private fun TradeChart(prices: List<Double>, candles: Boolean, modifier: Modifie
       }
       fillPath.lineTo(w, h)
       fillPath.close()
-      drawPath(fillPath, brush = Brush.verticalGradient(listOf(SkyBright.copy(alpha = 0.34f), SkyBright.copy(alpha = 0.0f))))
-      drawPath(linePath, brush = Brush.horizontalGradient(listOf(SkyBright, SkyPrimary)), style = Stroke(width = 5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+      drawPath(fillPath, brush = Brush.verticalGradient(listOf(SkyBright.copy(alpha = 0.36f), SkyBright.copy(alpha = 0.0f))))
+      drawPath(
+        linePath,
+        brush = Brush.horizontalGradient(listOf(SkyBright, if (isDark) Color(0xFF5CE1FF) else SkyPrimary)),
+        style = Stroke(width = 5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+      )
       val lastY = yFor(series.last())
+      drawCircle(SkyBright.copy(alpha = pulseAlpha), radius = pulseRadius, center = Offset(w, lastY))
       drawCircle(SkyPrimary, radius = 8f, center = Offset(w, lastY))
       drawCircle(SurfaceWhite, radius = 4f, center = Offset(w, lastY))
     } else {

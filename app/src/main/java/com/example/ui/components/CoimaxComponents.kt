@@ -108,49 +108,62 @@ import com.example.ui.theme.SuccessSoft
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TextMuted
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import com.example.ui.theme.LocalCoimaxGlass
+import com.example.ui.theme.DangerSoftDark
+import com.example.ui.theme.GoldSoftDark
+import com.example.ui.theme.SuccessSoftDark
+
 @Composable
 fun LiquidGlassBackground(
   modifier: Modifier = Modifier,
   content: @Composable BoxScope.() -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
+  val a = glass.orbAlphaScale
   Box(
     modifier =
       modifier
         .fillMaxSize()
         .background(
-          Brush.verticalGradient(listOf(MistBgTop, MistBgBottom, IceBlue.copy(alpha = 0.72f)))
+          Brush.verticalGradient(listOf(glass.bgTop, glass.bgMid, glass.bgBottom))
         ),
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
       drawCircle(
         brush =
           Brush.radialGradient(
-            colors = listOf(LiquidOrbAqua.copy(alpha = 0.42f), LiquidOrbAqua.copy(alpha = 0f)),
-            center = Offset(size.width * 0.92f, size.height * 0.14f),
+            colors = listOf(LiquidOrbAqua.copy(alpha = (if (glass.isDark) 0.24f else 0.32f) * a), LiquidOrbAqua.copy(alpha = 0f)),
+            center = Offset(size.width * 0.90f, size.height * 0.14f),
             radius = size.width * 0.62f,
           ),
         radius = size.width * 0.62f,
-        center = Offset(size.width * 0.92f, size.height * 0.14f),
+        center = Offset(size.width * 0.90f, size.height * 0.14f),
       )
       drawCircle(
         brush =
           Brush.radialGradient(
-            colors = listOf(LiquidOrbMist.copy(alpha = 0.28f), LiquidOrbMist.copy(alpha = 0f)),
-            center = Offset(size.width * 0.08f, size.height * 0.46f),
-            radius = size.width * 0.58f,
-          ),
-        radius = size.width * 0.58f,
-        center = Offset(size.width * 0.08f, size.height * 0.46f),
-      )
-      drawCircle(
-        brush =
-          Brush.radialGradient(
-            colors = listOf(LiquidOrbSky.copy(alpha = 0.26f), LiquidOrbSky.copy(alpha = 0f)),
-            center = Offset(size.width * 0.85f, size.height * 0.82f),
+            colors = listOf(LiquidOrbMist.copy(alpha = (if (glass.isDark) 0.16f else 0.24f) * a), LiquidOrbMist.copy(alpha = 0f)),
+            center = Offset(size.width * 0.10f, size.height * 0.46f),
             radius = size.width * 0.56f,
           ),
         radius = size.width * 0.56f,
-        center = Offset(size.width * 0.85f, size.height * 0.82f),
+        center = Offset(size.width * 0.10f, size.height * 0.46f),
+      )
+      drawCircle(
+        brush =
+          Brush.radialGradient(
+            colors = listOf(
+              (if (glass.isDark) Color(0xFF374151) else LiquidOrbSky).copy(alpha = (if (glass.isDark) 0.48f else 0.10f) * a),
+              Color.Transparent,
+            ),
+            center = Offset(size.width * 0.82f, size.height * 0.84f),
+            radius = size.width * 0.62f,
+          ),
+        radius = size.width * 0.62f,
+        center = Offset(size.width * 0.82f, size.height * 0.84f),
       )
     }
     content()
@@ -160,13 +173,23 @@ fun LiquidGlassBackground(
 @Composable
 fun CoimaxLogo(size: Dp = 48.dp, modifier: Modifier = Modifier, logoUrl: String = "") {
   val cd = stringResource(R.string.cd_brand_logo)
+  val glass = LocalCoimaxGlass.current
   if (logoUrl.isNotBlank()) {
-    AsyncImage(
-      model = logoUrl,
-      contentDescription = cd,
-      contentScale = ContentScale.Crop,
-      modifier = modifier.size(size).clip(CircleShape).border(1.5.dp, SurfaceWhite.copy(alpha = 0.7f), CircleShape),
-    )
+    Box(
+      modifier = modifier
+        .size(size)
+        .clip(CircleShape)
+        .background(if (glass.isDark) Color(0xFF1F2937) else SurfaceWhite)
+        .border(1.5.dp, if (glass.isDark) SkyBright.copy(alpha = 0.55f) else SurfaceWhite.copy(alpha = 0.85f), CircleShape),
+      contentAlignment = Alignment.Center,
+    ) {
+      AsyncImage(
+        model = logoUrl,
+        contentDescription = cd,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize().padding(3.dp).clip(CircleShape),
+      )
+    }
     return
   }
   Canvas(modifier = modifier.size(size).semantics { contentDescription = cd }) {
@@ -215,27 +238,28 @@ fun GlassCard(
   cornerRadius: Dp = 24.dp,
   content: @Composable ColumnScope.() -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
   val shape = RoundedCornerShape(cornerRadius)
   Box(
     modifier =
       modifier
         .shadow(
-          elevation = 14.dp,
+          elevation = if (glass.isDark) 10.dp else 14.dp,
           shape = shape,
-          ambientColor = SkyPrimary.copy(alpha = 0.14f),
-          spotColor = NavyDeep.copy(alpha = 0.14f),
+          ambientColor = if (glass.isDark) CyanGlow.copy(alpha = 0.08f) else SkyPrimary.copy(alpha = 0.14f),
+          spotColor = NavyDeep.copy(alpha = if (glass.isDark) 0.45f else 0.14f),
         )
         .clip(shape)
         .background(
           Brush.linearGradient(
-            colors = listOf(LiquidGlassTop, LiquidGlassBottom),
+            colors = listOf(glass.glassTop, glass.glassBottom),
             start = Offset(0f, 0f),
             end = Offset(600f, 900f),
           )
         )
         .border(
           width = 1.2.dp,
-          brush = Brush.linearGradient(listOf(LiquidGlassBorderTop, LiquidGlassBorderBottom)),
+          brush = Brush.linearGradient(listOf(glass.glassBorderTop, glass.glassBorderBottom)),
           shape = shape,
         ),
   ) {
@@ -244,7 +268,7 @@ fun GlassCard(
       modifier =
         Modifier.fillMaxWidth()
           .height(28.dp)
-          .background(Brush.verticalGradient(listOf(LiquidGlassSheen, Color.Transparent))),
+          .background(Brush.verticalGradient(listOf(glass.glassSheen, Color.Transparent))),
     )
     Column(modifier = Modifier.padding(16.dp), content = content)
   }
@@ -256,6 +280,7 @@ fun GradientButton(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
+  isLoading: Boolean = false,
   isGold: Boolean = false,
   isDanger: Boolean = false,
   isSuccess: Boolean = false,
@@ -263,11 +288,11 @@ fun GradientButton(
 ) {
   val colors =
     when {
-      !enabled -> listOf(TextMuted.copy(alpha = 0.4f), TextMuted.copy(alpha = 0.4f))
+      !enabled && !isLoading -> listOf(TextMuted.copy(alpha = 0.4f), TextMuted.copy(alpha = 0.4f))
       isGold -> listOf(GoldAccent, GoldDeep)
       isDanger -> listOf(DangerBright, Color(0xFFB91C1C))
       isSuccess -> listOf(SuccessBright, SuccessGreen)
-      else -> listOf(SkyBright, SkyPrimary, NavyMid)
+      else -> listOf(SkyBright, SkyPrimary, NavyDeep)
     }
   val shape = RoundedCornerShape(16.dp)
   val interactionSource = remember { MutableInteractionSource() }
@@ -275,10 +300,11 @@ fun GradientButton(
     modifier =
       modifier
         .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+        .bounceScale(interactionSource, pressedScale = 0.96f)
         .fillMaxWidth()
         .height(50.dp)
         .shadow(
-          elevation = if (enabled) 8.dp else 0.dp,
+          elevation = if (enabled || isLoading) 8.dp else 0.dp,
           shape = shape,
           spotColor = colors.first().copy(alpha = 0.38f),
         )
@@ -293,7 +319,7 @@ fun GradientButton(
           shape = shape,
         )
         .clickable(
-          enabled = enabled,
+          enabled = enabled && !isLoading,
           role = Role.Button,
           interactionSource = interactionSource,
           indication = ripple(color = SurfaceWhite),
@@ -309,10 +335,14 @@ fun GradientButton(
           .height(22.dp)
           .background(Brush.verticalGradient(listOf(SurfaceWhite.copy(alpha = 0.24f), Color.Transparent))),
     )
-    Text(
-      text = text,
-      style = MaterialTheme.typography.labelLarge.copy(color = SurfaceWhite, fontSize = 15.sp),
-    )
+    if (isLoading) {
+      AnimatedDotsLoader(color = SurfaceWhite, dotSize = 7.dp, spacing = 6.dp)
+    } else {
+      Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge.copy(color = SurfaceWhite, fontSize = 15.sp),
+      )
+    }
   }
 }
 
@@ -323,6 +353,7 @@ fun SectionHeader(
   actionLabel: String? = null,
   onAction: (() -> Unit)? = null,
 ) {
+  val glass = LocalCoimaxGlass.current
   Row(
     modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
     horizontalArrangement = Arrangement.SpaceBetween,
@@ -337,7 +368,7 @@ fun SectionHeader(
             .background(SkyBright)
       )
       Spacer(Modifier.width(10.dp))
-      Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+      Text(title, style = MaterialTheme.typography.titleMedium, color = glass.titleText)
     }
     if (actionLabel != null && onAction != null) {
       Box(
@@ -348,7 +379,7 @@ fun SectionHeader(
             .padding(horizontal = 8.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
       ) {
-        Text(actionLabel, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = OceanBlue)
+        Text(actionLabel, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = glass.accentText)
       }
     }
   }
@@ -356,13 +387,14 @@ fun SectionHeader(
 
 @Composable
 fun StatusPill(status: String, modifier: Modifier = Modifier) {
+  val glass = LocalCoimaxGlass.current
   val key = status.lowercase().trim()
   val (bg, fg, label) =
     when (key) {
-      "pending", "processing" -> Triple(GoldSoftBg, GoldTextDark, "Pending")
-      "approved", "confirmed", "success", "paid", "completed" -> Triple(SuccessSoft, SuccessGreen, "Approved")
-      "rejected", "cancelled", "failed", "refunded" -> Triple(DangerSoft, DangerRed, "Rejected")
-      else -> Triple(IceBlue, OceanBlue, status.replaceFirstChar { it.uppercase() })
+      "pending", "processing" -> Triple(if (glass.isDark) GoldSoftDark else GoldSoftBg, if (glass.isDark) GoldAccent else GoldTextDark, "Pending")
+      "approved", "confirmed", "success", "paid", "completed" -> Triple(if (glass.isDark) SuccessSoftDark else SuccessSoft, if (glass.isDark) SuccessBright else SuccessGreen, "Approved")
+      "rejected", "cancelled", "failed", "refunded" -> Triple(if (glass.isDark) DangerSoftDark else DangerSoft, if (glass.isDark) DangerBright else DangerRed, "Rejected")
+      else -> Triple(glass.chipBg, glass.accentText, status.replaceFirstChar { it.uppercase() })
     }
   val icon =
     when (key) {
@@ -376,7 +408,9 @@ fun StatusPill(status: String, modifier: Modifier = Modifier) {
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    if (icon != null) {
+    if (key == "pending" || key == "processing") {
+      AnimatedPulseDot(color = fg, size = 5.dp)
+    } else if (icon != null) {
       Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(12.dp))
     }
     Text(label, style = MaterialTheme.typography.labelMedium, color = fg)
@@ -385,16 +419,17 @@ fun StatusPill(status: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun BackendStatusChip(mode: BackendMode, modifier: Modifier = Modifier) {
+  val glass = LocalCoimaxGlass.current
   val isLive = mode == BackendMode.SUPABASE_LIVE
-  val bg = if (isLive) SuccessSoft else GoldSoftBg
-  val fg = if (isLive) SuccessGreen else GoldTextDark
+  val bg = if (isLive) (if (glass.isDark) SuccessSoftDark else SuccessSoft) else (if (glass.isDark) GoldSoftDark else GoldSoftBg)
+  val fg = if (isLive) (if (glass.isDark) SuccessBright else SuccessGreen) else (if (glass.isDark) GoldAccent else GoldTextDark)
   val text = stringResource(if (isLive) R.string.supabase_connected_badge else R.string.preview_badge)
   Row(
     modifier = modifier.clip(RoundedCornerShape(20.dp)).background(bg).padding(horizontal = 10.dp, vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(5.dp),
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(fg))
+    AnimatedPulseDot(color = fg, size = 5.dp)
     Text(text, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = fg)
   }
 }
@@ -405,6 +440,7 @@ fun SubtleAdminFooter(
   onOpenAdmin: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val glass = LocalCoimaxGlass.current
   Column(
     modifier = modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -416,8 +452,8 @@ fun SubtleAdminFooter(
         Modifier.testTag("open_admin_footer")
           .minimumInteractiveComponentSize()
           .clip(RoundedCornerShape(20.dp))
-          .background(SurfaceWhite.copy(alpha = 0.72f))
-          .border(1.dp, BorderSoft, RoundedCornerShape(20.dp))
+          .background(glass.glassTop)
+          .border(1.dp, glass.border, RoundedCornerShape(20.dp))
           .clickable(role = Role.Button, onClick = onOpenAdmin)
           .padding(horizontal = 14.dp, vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -426,13 +462,13 @@ fun SubtleAdminFooter(
       Icon(
         imageVector = Icons.Filled.AdminPanelSettings,
         contentDescription = stringResource(R.string.cd_admin_panel),
-        tint = OceanBlue,
+        tint = glass.accentText,
         modifier = Modifier.size(16.dp),
       )
       Text(
         text = stringResource(R.string.admin_footer_label),
         style = MaterialTheme.typography.labelMedium,
-        color = OceanBlue,
+        color = glass.accentText,
       )
     }
   }
@@ -441,15 +477,18 @@ fun SubtleAdminFooter(
 @Composable
 fun SupportFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
   val cd = stringResource(R.string.cd_support)
+  val interactionSource = remember { MutableInteractionSource() }
   Surface(
     modifier =
       modifier
         .testTag("support_fab")
+        .bounceScale(interactionSource, pressedScale = 0.90f)
         .size(52.dp)
         .shadow(8.dp, CircleShape, spotColor = SuccessGreen.copy(alpha = 0.45f)),
     shape = CircleShape,
     color = Color.Transparent,
     border = BorderStroke(3.dp, SurfaceWhite),
+    interactionSource = interactionSource,
     onClick = onClick,
   ) {
     Box(
@@ -480,6 +519,7 @@ fun CoimaxBottomNav(
   onNavigate: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val glass = LocalCoimaxGlass.current
   val scratchSelected = currentRoute == CoimaxTab.SCRATCH.route
   Box(
     modifier =
@@ -496,14 +536,14 @@ fun CoimaxBottomNav(
           .shadow(
             elevation = 18.dp,
             shape = dockShape,
-            ambientColor = SkyPrimary.copy(alpha = 0.22f),
-            spotColor = NavyDeep.copy(alpha = 0.22f),
+            ambientColor = if (glass.isDark) CyanGlow.copy(alpha = 0.14f) else SkyPrimary.copy(alpha = 0.22f),
+            spotColor = NavyDeep.copy(alpha = if (glass.isDark) 0.55f else 0.22f),
           )
           .clip(dockShape)
-          .background(Brush.verticalGradient(listOf(LiquidNavTop, LiquidNavBottom)))
+          .background(Brush.verticalGradient(listOf(glass.navTop, glass.navBottom)))
           .border(
             width = 1.25.dp,
-            brush = Brush.verticalGradient(listOf(LiquidGlassBorderTop, LiquidGlassBorderBottom)),
+            brush = Brush.verticalGradient(listOf(glass.glassBorderTop, glass.glassBorderBottom)),
             shape = dockShape,
           ),
     ) {
@@ -515,7 +555,6 @@ fun CoimaxBottomNav(
         CoimaxTab.entries.forEach { tab ->
           val selected = currentRoute == tab.route
           if (tab == CoimaxTab.SCRATCH) {
-            // Reserve center gap; floating button is rendered above Surface so it is never clipped.
             Column(
               modifier = Modifier.weight(1f).padding(vertical = 4.dp),
               horizontalAlignment = Alignment.CenterHorizontally,
@@ -525,10 +564,15 @@ fun CoimaxBottomNav(
               Text(
                 text = stringResource(tab.labelRes),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (scratchSelected) OceanBlue else TextMuted,
+                color = if (scratchSelected) glass.accentText else glass.mutedText,
               )
             }
           } else {
+            val iconScale = animateFloatAsState(
+              targetValue = if (selected) 1.1f else 1f,
+              animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+              label = "tab_scale_${tab.route}",
+            )
             Column(
               modifier =
                 Modifier.testTag("nav_${tab.route}")
@@ -541,27 +585,26 @@ fun CoimaxBottomNav(
               verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
               Box(
-                modifier =
-                  Modifier.width(40.dp)
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .then(
-                      if (selected) Modifier.background(Brush.linearGradient(listOf(SkyBright, OceanBlue)))
-                      else Modifier
-                    ),
+                modifier = Modifier.width(40.dp)
+                  .height(30.dp)
+                  .clip(RoundedCornerShape(12.dp))
+                  .then(
+                    if (selected) Modifier.background(Brush.linearGradient(listOf(SkyBright, OceanBlue)))
+                    else Modifier
+                  ),
                 contentAlignment = Alignment.Center,
               ) {
                 Icon(
                   imageVector = if (selected) tab.iconSelected else tab.iconUnselected,
                   contentDescription = stringResource(tab.labelRes),
-                  tint = if (selected) SurfaceWhite else TextMuted,
-                  modifier = Modifier.size(20.dp),
+                  tint = if (selected) SurfaceWhite else glass.mutedText,
+                  modifier = Modifier.size((20f * iconScale.value).dp),
                 )
               }
               Text(
                 text = stringResource(tab.labelRes),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (selected) OceanBlue else TextMuted,
+                color = if (selected) glass.accentText else glass.mutedText,
               )
             }
           }
@@ -569,11 +612,12 @@ fun CoimaxBottomNav(
       }
     }
 
-    // Floating Scratch Card button rendered outside Surface so top edge, gradient, border, and clicks are intact.
+    val scratchInteraction = remember { MutableInteractionSource() }
     Box(
       modifier =
         Modifier.align(Alignment.TopCenter)
           .offset(y = (-16).dp)
+          .bounceScale(scratchInteraction, pressedScale = 0.90f)
           .testTag("nav_${CoimaxTab.SCRATCH.route}")
           .size(56.dp)
           .shadow(
@@ -588,12 +632,12 @@ fun CoimaxBottomNav(
               if (scratchSelected) Brush.verticalGradient(listOf(GoldAccent, GoldDeep))
               else Brush.verticalGradient(listOf(SkyBright, SkyPrimary, NavyMid))
           )
-          .border(
-            width = 3.dp,
-            color = SurfaceWhite,
-            shape = CircleShape,
-          )
-          .clickable(role = Role.Tab) { onNavigate(CoimaxTab.SCRATCH.route) },
+          .border(width = 3.dp, color = SurfaceWhite, shape = CircleShape)
+          .clickable(
+            role = Role.Tab,
+            interactionSource = scratchInteraction,
+            indication = null,
+          ) { onNavigate(CoimaxTab.SCRATCH.route) },
       contentAlignment = Alignment.Center,
     ) {
       Icon(
@@ -611,12 +655,19 @@ fun GradientOceanHeader(
   modifier: Modifier = Modifier,
   content: @Composable ColumnScope.() -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
+  val headerGradient =
+    if (glass.isDark) {
+      Brush.linearGradient(listOf(Color(0xFF05070B), Color(0xFF1F2937), Color(0xFF374151)))
+    } else {
+      Brush.linearGradient(listOf(NavyDeep, Sapphire, SkyBright))
+    }
   Box(
     modifier =
       modifier
         .fillMaxWidth()
         .clip(RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp))
-        .background(Brush.linearGradient(listOf(NavyDeep, Sapphire, SkyBright))),
+        .background(headerGradient),
   ) {
     Canvas(modifier = Modifier.matchParentSize()) {
       drawCircle(

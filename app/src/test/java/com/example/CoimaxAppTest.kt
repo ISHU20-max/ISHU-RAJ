@@ -289,31 +289,34 @@ class CoimaxAppTest {
   }
 
   @Test
-  fun `scratch cards reward 50 first then 49 bonus and trade and withdraw refund work`() = runTest {
+  fun `scratch cards reward random 1 to 50 and trade and withdraw refund work`() = runTest {
     repo.signUpStart("Sam", "sam@example.com", "Password123", "").getOrThrow()
     val samId = repo.restoreSessionUserId()!!
 
-    assertEquals(50, repo.claimScratchCard(samId).getOrThrow())
+    val reward1 = repo.claimScratchCard(samId).getOrThrow()
+    assertTrue("First scratch reward should be in 1..50, got $reward1", reward1 in 1..50)
     assertTrue(repo.claimScratchCard(samId).isFailure)
 
     repo.submitDeposit(samId, 500.0, "SAMUTR123456").getOrThrow()
     repo.reviewDeposit(repo.getUserDeposits(samId).single().id, approve = true).getOrThrow()
     repo.buyPlan(samId, planByAmount(500)).getOrThrow()
-    assertEquals(49, repo.claimScratchCard(samId).getOrThrow())
+    val reward2 = repo.claimScratchCard(samId).getOrThrow()
+    assertTrue("Second scratch reward should be in 1..50, got $reward2", reward2 in 1..50)
     assertTrue(repo.claimScratchCard(samId).isFailure)
 
+    val expectedAfterTrade = (reward1 + reward2 + 500.0) - (2 * 100.0) + 120.0
     repo.submitDeposit(samId, 500.0, "SAMUTR999999").getOrThrow()
     repo.reviewDeposit(repo.getUserDeposits(samId).first { it.utr == "SAMUTR999999" }.id, approve = true).getOrThrow()
 
     assertTrue(repo.tradeCoin(samId, isBuy = true, qty = 2, currentPrice = 100.0).isSuccess)
     assertTrue(repo.tradeCoin(samId, isBuy = false, qty = 1, currentPrice = 120.0).isSuccess)
-    assertEquals(519.0, repo.loadUserProfile(samId).balance, 0.01)
+    assertEquals(expectedAfterTrade, repo.loadUserProfile(samId).balance, 0.01)
 
     assertTrue(repo.submitWithdraw(samId, 300.0, "sam@paytm").isSuccess)
-    assertEquals(219.0, repo.loadUserProfile(samId).balance, 0.01)
+    assertEquals(expectedAfterTrade - 300.0, repo.loadUserProfile(samId).balance, 0.01)
     val wit = repo.getUserWithdrawals(samId).single()
     assertTrue(repo.reviewWithdraw(wit.id, approve = false).isSuccess)
-    assertEquals(519.0, repo.loadUserProfile(samId).balance, 0.01)
+    assertEquals(expectedAfterTrade, repo.loadUserProfile(samId).balance, 0.01)
   }
 
   @Test
@@ -337,5 +340,104 @@ class CoimaxAppTest {
 
     val blockedSecret = SupabaseClient(prefs, rawUrl = "mmwcrgerooltzrwxfidd", rawAnonKey = "sb_secret_blocked")
     assertFalse(blockedSecret.isConfigured)
+  }
+
+  @Test
+  fun `dark mode preference persists in datastore`() = runTest {
+    assertFalse(prefs.getDarkMode())
+    prefs.setDarkMode(true)
+    assertTrue(prefs.getDarkMode())
+    prefs.setDarkMode(false)
+    assertFalse(prefs.getDarkMode())
+  }
+
+  @Test
+  fun `per feature auto manual toggles operate independently for deposit and withdraw`() = runTest {
+    repo.signUpStart("Maya", "maya@example.com", "StrongPass1!", "").getOrThrow()
+    val mayaId = repo.restoreSessionUserId()!!
+
+    // Enable ONLY auto deposit; keep withdraw manual
+    val base = repo.getConfig()
+    repo.updateConfig(base.copy(depositMode = "auto", withdrawMode = "manual", webPortalUrl = "https://coimax-test.netlify.app")).getOrThrow()
+    assertEquals("https://coimax-test.netlify.app", repo.getConfig().webPortalUrl)
+
+    // Deposit auto-approves immediately
+    assertTrue(repo.submitDeposit(mayaId, 1000.0, "AUTODEP12345").isSuccess)
+    assertEquals(RequestStatus.APPROVED, repo.getUserDeposits(mayaId).single().status)
+    assertEquals(1000.0, repo.loadUserProfile(mayaId).balance, 0.01)
+
+    // Withdraw stays PENDING because withdrawMode is still manual
+    assertTrue(repo.submitWithdraw(mayaId, 300.0, "maya@ybl").isSuccess)
+    assertEquals(RequestStatus.PENDING, repo.getUserWithdrawals(mayaId).single().status)
+    assertEquals(700.0, repo.loadUserProfile(mayaId).balance, 0.01)
+
+    // Now switch withdraw to auto independently
+    val updated = repo.getConfig()
+    repo.updateConfig(updated.copy(withdrawMode = "auto")).getOrThrow()
+    assertTrue(repo.submitWithdraw(mayaId, 300.0, "maya@ybl").isSuccess)
+    val latestWit = repo.getUserWithdrawals(mayaId).first { it.status == RequestStatus.APPROVED }
+    assertEquals(RequestStatus.APPROVED, latestWit.status)
+    assertEquals(400.0, repo.loadUserProfile(mayaId).balance, 0.01)
+  }
+
+  @Test
+  fun `error sanitizer maps confirmation and recovery email smtp errors cleanly`() {
+    val confirmErr = CoimaxErrorSanitizer.mapServerDetail("Error sending confirmation email", 500)
+    assertTrue(confirmErr.contains("SMTP", ignoreCase = true))
+    assertFalse(confirmErr.contains("500"))
+
+    val recoveryErr = CoimaxErrorSanitizer.mapServerDetail("Error sending recovery email", 500)
+    assertTrue(recoveryErr.contains("SMTP", ignoreCase = true))
+    assertFalse(recoveryErr.contains("500"))
+
+    val unconfirmed = CoimaxErrorSanitizer.mapServerDetail("Email not confirmed", 400)
+    assertTrue(unconfirmed.contains("Supabase Auth", ignoreCase = true))
+    assertFalse(unconfirmed.contains("400"))
+
+    // Verify SecurityUtils trims & lowercases emails reliably
+    assertTrue(com.example.data.local.SecurityUtils.isValidEmail("  Test.User+1@Gmail.com  "))
+    assertEquals(
+      "test.user+1@gmail.com",
+      com.example.data.local.SecurityUtils.normalizeIdentifier("  Test.User+1@Gmail.com  "),
+    )
+
+    // Verify default ratio is first in each spec list
+    assertEquals("1:1", com.example.ui.screens.admin.ImageRatioSpecs.APP_LOGO.first())
+    assertEquals("1:1", com.example.ui.screens.admin.ImageRatioSpecs.PLAN_IMAGE.first())
+    assertEquals("16:9", com.example.ui.screens.admin.ImageRatioSpecs.POPUP_BANNER.first())
+
+    // Verify aspect ratio parsing for user-selectable ratios
+    assertEquals(1f, com.example.data.remote.ImageUploadHelper.parseAspectRatio("1:1")!!, 0.001f)
+    assertEquals(4f / 3f, com.example.data.remote.ImageUploadHelper.parseAspectRatio("4:3")!!, 0.001f)
+    assertEquals(3f / 4f, com.example.data.remote.ImageUploadHelper.parseAspectRatio("3:4")!!, 0.001f)
+    assertEquals(16f / 9f, com.example.data.remote.ImageUploadHelper.parseAspectRatio("16:9")!!, 0.001f)
+    assertEquals(9f / 16f, com.example.data.remote.ImageUploadHelper.parseAspectRatio("9:16")!!, 0.001f)
+  }
+
+  @Test
+  fun `admin can reorder invest and vip plans and users see exact same order`() = runTest {
+    val initialInvest = repo.getCatalogPlans(includeInactive = true).filter { it.category == PlanCategory.INVEST }
+    assertTrue(initialInvest.size >= 3)
+
+    // Move the 3rd plan to the top and the 1st plan to position 3
+    val reversedTop3 = listOf(initialInvest[2], initialInvest[1], initialInvest[0]) + initialInvest.drop(3)
+    val afterInvestReorder = repo.reorderCatalogPlans(reversedTop3).getOrThrow()
+    val fetchedInvest = afterInvestReorder.filter { it.category == PlanCategory.INVEST }
+    assertEquals(initialInvest[2].id, fetchedInvest[0].id)
+    assertEquals(initialInvest[1].id, fetchedInvest[1].id)
+    assertEquals(initialInvest[0].id, fetchedInvest[2].id)
+
+    // Reorder VIP plans independently and confirm Invest order stays intact
+    val initialVip = repo.getCatalogPlans(includeInactive = true).filter { it.category == PlanCategory.VIP }
+    assertTrue(initialVip.size >= 2)
+    val movedVip = listOf(initialVip.last()) + initialVip.dropLast(1)
+    val afterVipReorder = repo.reorderCatalogPlans(movedVip).getOrThrow()
+    val fetchedVip = afterVipReorder.filter { it.category == PlanCategory.VIP }
+    assertEquals(initialVip.last().id, fetchedVip.first().id)
+
+    // Verify Invest order is still intact and precedes VIP
+    val allUserPlans = repo.getCatalogPlans(includeInactive = false)
+    assertEquals(initialInvest[2].id, allUserPlans.first { it.category == PlanCategory.INVEST }.id)
+    assertEquals(initialVip.last().id, allUserPlans.first { it.category == PlanCategory.VIP }.id)
   }
 }

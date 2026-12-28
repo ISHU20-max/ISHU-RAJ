@@ -56,10 +56,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import android.net.Uri
 import com.example.data.model.AppConfig
 import com.example.data.model.BackendMode
 import com.example.data.model.PlanSpec
 import com.example.data.model.RequestStatus
+import com.example.data.remote.ImageUploadResult
 import com.example.ui.CoimaxFormat
 import com.example.ui.CoimaxUiState
 import com.example.ui.components.BackendStatusChip
@@ -73,17 +75,12 @@ import com.example.ui.screens.admin.AdminNotifyTab
 import com.example.ui.screens.admin.AdminPlansContent
 import com.example.ui.screens.admin.AdminPopupTab
 import com.example.ui.screens.admin.AdminUsersContent
-import com.example.ui.theme.BorderSoft
 import com.example.ui.theme.DangerRed
-import com.example.ui.theme.IceBlue
-import com.example.ui.theme.IceTint
-import com.example.ui.theme.InputBg
+import com.example.ui.theme.LocalCoimaxGlass
 import com.example.ui.theme.NavyMid
-import com.example.ui.theme.OceanBlue
 import com.example.ui.theme.SkyPrimary
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.TextMuted
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,10 +95,13 @@ fun AdminPanelScreen(
   onReviewWithdraw: (String, Boolean) -> Unit,
   onUpsertPlan: (PlanSpec) -> Unit,
   onDeletePlan: (String) -> Unit,
+  onReorderPlans: (List<PlanSpec>) -> Unit,
   onBroadcastNotification: (String) -> Unit,
   onCreditDueIncomeNow: () -> Unit,
   onUpdateConfig: (AppConfig) -> Unit,
+  onUploadImage: (Uri, String, String?, (Result<ImageUploadResult>) -> Unit) -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
   val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
   val context = LocalContext.current
   var selectedTab by remember { mutableIntStateOf(0) }
@@ -152,7 +152,7 @@ fun AdminPanelScreen(
                 else -> "Unlock Admin Panel"
               },
               style = MaterialTheme.typography.titleLarge,
-              color = NavyMid,
+              color = glass.titleText,
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -162,7 +162,7 @@ fun AdminPanelScreen(
                 else -> "Enter your admin passcode to manage users, plans, pop-ups & payouts."
               },
               style = MaterialTheme.typography.bodySmall,
-              color = TextMuted,
+              color = glass.mutedText,
               textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(14.dp))
@@ -174,7 +174,14 @@ fun AdminPanelScreen(
                 visualTransformation = PasswordVisualTransformation(),
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = InputBg, focusedContainerColor = InputBg, unfocusedBorderColor = BorderSoft, focusedBorderColor = SkyPrimary),
+                colors = OutlinedTextFieldDefaults.colors(
+                  unfocusedContainerColor = glass.inputBg,
+                  focusedContainerColor = glass.inputBg,
+                  unfocusedBorderColor = glass.border,
+                  focusedBorderColor = SkyPrimary,
+                  focusedTextColor = glass.titleText,
+                  unfocusedTextColor = glass.titleText,
+                ),
                 modifier = Modifier.fillMaxWidth().testTag("admin_passcode_input"),
               )
               if (state.adminError.isNotBlank()) {
@@ -212,12 +219,12 @@ fun AdminPanelScreen(
           modifier = Modifier.testTag("admin_tab_${label.lowercase()}")
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) Brush.linearGradient(listOf(SkyPrimary, NavyMid)) else Brush.linearGradient(listOf(IceBlue, IceBlue)))
+            .background(if (selected) Brush.linearGradient(listOf(SkyPrimary, NavyMid)) else Brush.linearGradient(listOf(glass.chipBg, glass.chipBg)))
             .clickable { selectedTab = idx }
             .padding(horizontal = 14.dp, vertical = 10.dp),
           contentAlignment = Alignment.Center,
         ) {
-          Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp), color = if (selected) SurfaceWhite else OceanBlue)
+          Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp), color = if (selected) SurfaceWhite else glass.accentText)
         }
       }
     }
@@ -241,7 +248,7 @@ fun AdminPanelScreen(
                   horizontalArrangement = Arrangement.SpaceBetween,
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
-                  Text("System Status", style = MaterialTheme.typography.titleMedium, color = NavyMid)
+                  Text("System Status", style = MaterialTheme.typography.titleMedium, color = glass.titleText)
                   BackendStatusChip(mode = state.backendMode)
                 }
                 Spacer(Modifier.height(12.dp))
@@ -264,22 +271,22 @@ fun AdminPanelScreen(
           1 -> item { AdminUsersContent(users = state.adminUsers) }
           2 -> {
             if (state.adminDeposits.isEmpty()) {
-              item { GlassCard(Modifier.fillMaxWidth()) { Text("No deposit requests yet.", color = TextMuted) } }
+              item { GlassCard(Modifier.fillMaxWidth()) { Text("No deposit requests yet.", color = glass.mutedText) } }
             } else {
               items(state.adminDeposits, key = { it.id }) { dep ->
                 GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                      Text("${dep.userName} · UID: ${dep.userUid}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = NavyMid)
+                      Text("${dep.userName} · UID: ${dep.userUid}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = glass.titleText)
                       Text(CoimaxFormat.rupee(dep.amount), style = MaterialTheme.typography.titleLarge, color = SuccessGreen)
                     }
                     StatusPill(dep.status.raw)
                   }
                   Spacer(Modifier.height(6.dp))
                   Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("UTR: ${dep.utr}", style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.weight(1f))
+                    Text("UTR: ${dep.utr}", style = MaterialTheme.typography.bodySmall, color = glass.mutedText, modifier = Modifier.weight(1f))
                     IconButton(onClick = { copyToClipboard(context, "UTR", dep.utr) }) {
-                      Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.cd_copy), tint = OceanBlue, modifier = Modifier.size(16.dp))
+                      Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.cd_copy), tint = glass.accentText, modifier = Modifier.size(16.dp))
                     }
                   }
                   if (dep.status == RequestStatus.PENDING) {
@@ -294,22 +301,22 @@ fun AdminPanelScreen(
           }
           3 -> {
             if (state.adminWithdrawals.isEmpty()) {
-              item { GlassCard(Modifier.fillMaxWidth()) { Text("No withdrawal requests yet.", color = TextMuted) } }
+              item { GlassCard(Modifier.fillMaxWidth()) { Text("No withdrawal requests yet.", color = glass.mutedText) } }
             } else {
               items(state.adminWithdrawals, key = { it.id }) { wit ->
                 GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                      Text("${wit.userName} · UID: ${wit.userUid}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = NavyMid)
+                      Text("${wit.userName} · UID: ${wit.userUid}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = glass.titleText)
                       Text(CoimaxFormat.rupee(wit.amount), style = MaterialTheme.typography.titleLarge, color = DangerRed)
                     }
                     StatusPill(wit.status.raw)
                   }
                   Spacer(Modifier.height(6.dp))
                   Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("UPI: ${wit.upiId}", style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.weight(1f))
+                    Text("UPI: ${wit.upiId}", style = MaterialTheme.typography.bodySmall, color = glass.mutedText, modifier = Modifier.weight(1f))
                     IconButton(onClick = { copyToClipboard(context, "UPI", wit.upiId) }) {
-                      Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.cd_copy), tint = OceanBlue, modifier = Modifier.size(16.dp))
+                      Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.cd_copy), tint = glass.accentText, modifier = Modifier.size(16.dp))
                     }
                   }
                   if (wit.status == RequestStatus.PENDING) {
@@ -322,10 +329,10 @@ fun AdminPanelScreen(
               }
             }
           }
-          4 -> item { AdminPlansContent(state.catalogPlans, state.isBusy, onUpsertPlan, onDeletePlan) }
-          5 -> item { AdminPopupTab(state.config, state.isBusy, onUpdateConfig) }
+          4 -> item { AdminPlansContent(state.catalogPlans, state.isBusy, onUpsertPlan, onDeletePlan, onReorderPlans, onUploadImage) }
+          5 -> item { AdminPopupTab(state.config, state.isBusy, onUpdateConfig, onUploadImage) }
           6 -> item { AdminNotifyTab(state.isBusy, onBroadcastNotification) }
-          7 -> item { AdminFullConfigTab(state.config, state.isBusy, onUpdateConfig, onCreditDueIncomeNow) }
+          7 -> item { AdminFullConfigTab(state.config, state.isBusy, onUpdateConfig, onCreditDueIncomeNow, onUploadImage) }
         }
         item { Spacer(Modifier.height(96.dp)) }
       }
@@ -335,11 +342,12 @@ fun AdminPanelScreen(
 
 @Composable
 private fun StatBox(label: String, value: String, modifier: Modifier = Modifier) {
+  val glass = LocalCoimaxGlass.current
   Column(
-    modifier = modifier.clip(RoundedCornerShape(14.dp)).background(IceTint).padding(12.dp),
+    modifier = modifier.clip(RoundedCornerShape(14.dp)).background(glass.subtleBg).padding(12.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Text(value, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold), color = OceanBlue)
-    Text(label, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+    Text(value, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold), color = glass.accentText)
+    Text(label, style = MaterialTheme.typography.labelSmall, color = glass.mutedText)
   }
 }

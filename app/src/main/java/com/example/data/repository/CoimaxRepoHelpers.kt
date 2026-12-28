@@ -54,10 +54,18 @@ object CoimaxErrorSanitizer {
   fun mapServerDetail(detail: String, httpCode: Int): String {
     val d = detail.lowercase()
     return when {
+      d.contains("error sending confirmation email") || d.contains("sending confirmation email") ->
+        "Could not send verification email (server email limit). Ask admin to configure Custom SMTP in Supabase Auth Settings or temporarily disable 'Confirm email'."
+      d.contains("error sending recovery email") || d.contains("sending recovery email") ->
+        "Could not send reset OTP email (server email limit). Ask admin to configure Custom SMTP in Supabase Auth Settings."
+      d.contains("signup is disabled") || d.contains("signups not allowed") ->
+        "New sign-ups are currently disabled in Supabase Auth Settings."
+      d.contains("email address") && (d.contains("invalid") || d.contains("cannot be used")) ->
+        "Please enter a valid email address."
       d.contains("invalid login credentials") || d.contains("invalid_credentials") ->
         "Incorrect email or password. Please try again."
       d.contains("email not confirmed") ->
-        "Please verify your email first with the 6-digit OTP code."
+        "Email is not verified yet. Enter the 6-digit OTP or ask admin to confirm this account in Supabase Auth → Users."
       d.contains("user already registered") || d.contains("already exists") ->
         "This email is already registered. Please log in instead."
       d.contains("token has expired") || d.contains("otp_expired") || d.contains("invalid token") ->
@@ -111,11 +119,17 @@ internal fun ConfigEntity.toModel() = AppConfig(
   popupTitle = popupTitle,
   popupMessage = popupMessage,
   popupImageUrl = popupImageUrl,
+  popupImageRatio = popupImageRatio.ifBlank { "16:9" },
   popupSeconds = popupSeconds.coerceIn(2, 120),
   popupExpiresAtMs = popupExpiresAtMs,
   payoutMode = payoutMode.ifBlank { "auto" },
   payoutHourIst = payoutHourIst.coerceIn(0, 23),
   payoutMinuteIst = payoutMinuteIst.coerceIn(0, 59),
+  depositMode = depositMode.ifBlank { "manual" },
+  withdrawMode = withdrawMode.ifBlank { "manual" },
+  popupMode = popupMode.ifBlank { "auto" },
+  notifyMode = notifyMode.ifBlank { "auto" },
+  webPortalUrl = webPortalUrl,
 )
 
 internal fun AppConfig.toEntity() = ConfigEntity(
@@ -137,11 +151,17 @@ internal fun AppConfig.toEntity() = ConfigEntity(
   popupTitle = popupTitle.trim(),
   popupMessage = popupMessage.trim(),
   popupImageUrl = popupImageUrl.trim(),
+  popupImageRatio = popupImageRatio.trim().ifBlank { "16:9" },
   popupSeconds = popupSeconds.coerceIn(2, 120),
   popupExpiresAtMs = popupExpiresAtMs,
   payoutMode = if (payoutMode.equals("manual", ignoreCase = true)) "manual" else "auto",
   payoutHourIst = payoutHourIst.coerceIn(0, 23),
   payoutMinuteIst = payoutMinuteIst.coerceIn(0, 59),
+  depositMode = if (depositMode.equals("auto", ignoreCase = true)) "auto" else "manual",
+  withdrawMode = if (withdrawMode.equals("auto", ignoreCase = true)) "auto" else "manual",
+  popupMode = if (popupMode.equals("manual", ignoreCase = true)) "manual" else "auto",
+  notifyMode = if (notifyMode.equals("manual", ignoreCase = true)) "manual" else "auto",
+  webPortalUrl = webPortalUrl.trim(),
 )
 
 internal fun AppConfigDto.toModel() = AppConfig(
@@ -162,11 +182,17 @@ internal fun AppConfigDto.toModel() = AppConfig(
   popupTitle = popupTitle.orEmpty(),
   popupMessage = popupMessage.orEmpty(),
   popupImageUrl = popupImageUrl.orEmpty(),
+  popupImageRatio = popupImageRatio?.takeIf { it.isNotBlank() } ?: "16:9",
   popupSeconds = (popupSeconds ?: 8).coerceIn(2, 120),
   popupExpiresAtMs = if (popupExpiresAt.isNullOrBlank()) 0L else CoimaxFormat.parseIsoToMs(popupExpiresAt),
   payoutMode = payoutMode?.takeIf { it.isNotBlank() } ?: "auto",
   payoutHourIst = (payoutHourIst ?: 0).coerceIn(0, 23),
   payoutMinuteIst = (payoutMinuteIst ?: 0).coerceIn(0, 59),
+  depositMode = depositMode?.takeIf { it.isNotBlank() } ?: "manual",
+  withdrawMode = withdrawMode?.takeIf { it.isNotBlank() } ?: "manual",
+  popupMode = popupMode?.takeIf { it.isNotBlank() } ?: "auto",
+  notifyMode = notifyMode?.takeIf { it.isNotBlank() } ?: "auto",
+  webPortalUrl = webPortalUrl.orEmpty(),
 )
 
 internal fun PlanEntity.toModel(): PlanSpec {

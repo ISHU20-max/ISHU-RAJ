@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.CoimaxDatabase
@@ -15,11 +16,14 @@ import com.example.data.model.DepositRequest
 import com.example.data.model.LedgerEntry
 import com.example.data.model.NotificationItem
 import com.example.data.model.PlanCatalog
+import com.example.data.model.PlanCategory
 import com.example.data.model.PlanSpec
 import com.example.data.model.ReferralEntry
 import com.example.data.model.RichPopupState
 import com.example.data.model.UserProfile
 import com.example.data.model.WithdrawRequest
+import com.example.data.remote.ImageUploadHelper
+import com.example.data.remote.ImageUploadResult
 import com.example.data.remote.SupabaseClient
 import com.example.data.repository.CoimaxErrorSanitizer
 import com.example.data.repository.CoimaxRepository
@@ -44,6 +48,7 @@ data class CoimaxUiState(
   val catalogPlans: List<PlanSpec> = PlanCatalog.plans,
   val user: UserProfile? = null,
   val hideBalance: Boolean = false,
+  val darkMode: Boolean = false,
   val rememberMe: Boolean = true,
   val activePlans: List<ActivePlan> = emptyList(),
   val referrals: List<ReferralEntry> = emptyList(),
@@ -124,6 +129,7 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
       val cfg = repo.getConfig()
       val plans = repo.getCatalogPlans(includeInactive = true)
       val hide = repo.getHideBalance()
+      val dark = prefs.getDarkMode()
       val remember = repo.getRememberMe()
       val userId = repo.restoreSessionUserId()
       val needsAdminSetup =
@@ -137,6 +143,7 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
           config = cfg,
           catalogPlans = plans,
           hideBalance = hide,
+          darkMode = dark,
           rememberMe = remember,
           isAutoTradeMode = cfg.tradeMode != "manual",
           currentPrice = loadedPrice,
@@ -490,6 +497,14 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
     }
   }
 
+  fun toggleDarkMode() {
+    viewModelScope.launch {
+      val next = !_uiState.value.darkMode
+      prefs.setDarkMode(next)
+      _uiState.update { it.copy(darkMode = next) }
+    }
+  }
+
   fun saveUpiId(upiId: String) {
     val userId = _uiState.value.user?.id ?: return
     viewModelScope.launch {
@@ -523,13 +538,14 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
         .submitDeposit(userId, amount, utr)
         .onSuccess { msg ->
           refreshAllForUser(userId)
+          val isAutoDep = _uiState.value.config.depositMode == "auto" && _uiState.value.backendMode == BackendMode.LOCAL_PREVIEW
           _uiState.update {
             it.copy(
               isBusy = false,
               richPopup = RichPopupState.Success(
-                title = "Deposit Submitted!",
+                title = if (isAutoDep) "Deposit Approved!" else "Deposit Submitted!",
                 message = msg,
-                badgeText = "Verification Pending",
+                badgeText = if (isAutoDep) "Instant Credit" else "Verification Pending",
                 highlightAmount = CoimaxFormat.rupee(amount),
               ),
             )
@@ -571,13 +587,14 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
         .submitWithdraw(user.id, amount, upiId)
         .onSuccess { msg ->
           refreshAllForUser(user.id)
+          val isAutoWit = _uiState.value.config.withdrawMode == "auto" && _uiState.value.backendMode == BackendMode.LOCAL_PREVIEW
           _uiState.update {
             it.copy(
               isBusy = false,
               richPopup = RichPopupState.Success(
-                title = "Withdrawal Requested!",
+                title = if (isAutoWit) "Withdrawal Completed!" else "Withdrawal Requested!",
                 message = msg,
-                badgeText = "Payout Pending",
+                badgeText = if (isAutoWit) "Auto Paid" else "Payout Pending",
                 highlightAmount = CoimaxFormat.rupee(amount),
               ),
             )
@@ -899,6 +916,40 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
     }
   }
 
+  fun adminReorderPlans(reorderedCategoryPlans: List<PlanSpec>) {
+    if (reorderedCategoryPlans.isEmpty()) return
+    val category = reorderedCategoryPlans.first().category
+    val baseOrder = if (category == PlanCategory.VIP) 1000 else 0
+    val normalizedCategory = reorderedCategoryPlans.mapIndexed { idx, p ->
+      p.copy(sortOrder = baseOrder + idx + 1)
+    }
+    val optimisticAll = (_uiState.value.catalogPlans.filter { it.category != category } + normalizedCategory)
+      .sortedWith(compareBy({ it.sortOrder }, { it.amount }))
+    _uiState.update { it.copy(catalogPlans = optimisticAll, isBusy = true) }
+
+    viewModelScope.launch {
+      repo
+        .reorderCatalogPlans(reorderedCategoryPlans)
+        .onSuccess { savedAll ->
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              catalogPlans = savedAll,
+              snackMessage = "Plan order updated for all users!",
+            )
+          }
+        }
+        .onFailure { e ->
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              snackMessage = CoimaxErrorSanitizer.friendlyMessage(e),
+            )
+          }
+        }
+    }
+  }
+
   fun adminBroadcastNotification(message: String) {
     viewModelScope.launch {
       _uiState.update { it.copy(isBusy = true) }
@@ -986,6 +1037,25 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
             )
           }
         }
+    }
+  }
+
+  fun uploadAdminImage(
+    uri: Uri,
+    categoryPrefix: String,
+    targetRatio: String? = null,
+    onResult: (Result<ImageUploadResult>) -> Unit,
+  ) {
+    viewModelScope.launch {
+      val result = ImageUploadHelper.processAndUploadImage(
+        context = getApplication(),
+        sourceUri = uri,
+        categoryPrefix = categoryPrefix,
+        supabaseClient = supabaseClient,
+        sessionPrefs = prefs,
+        targetRatio = targetRatio,
+      )
+      onResult(result)
     }
   }
 

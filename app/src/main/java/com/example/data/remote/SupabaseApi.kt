@@ -37,6 +37,9 @@ interface SupabaseApi {
   @GET("rest/v1/app_config?id=eq.1&select=*")
   suspend fun getAppConfig(): List<AppConfigDto>
 
+  @PATCH("rest/v1/app_config?id=eq.1")
+  suspend fun patchAppConfigExtras(@Body body: AppConfigExtrasPatchBody)
+
   @GET("rest/v1/plans?select=*&order=sort_order.asc,amount.asc")
   suspend fun getCatalogPlans(): List<PlanDto>
 

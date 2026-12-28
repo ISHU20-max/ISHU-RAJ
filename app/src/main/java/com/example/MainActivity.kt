@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -55,6 +54,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.model.PlanSpec
 import com.example.ui.CoimaxUiState
 import com.example.ui.CoimaxViewModel
+import com.example.ui.components.AnimatedDotsLoader
 import com.example.ui.components.CoimaxBottomNav
 import com.example.ui.components.CoimaxLogo
 import com.example.ui.components.CoimaxTab
@@ -77,14 +77,11 @@ import com.example.ui.screens.ScratchScreen
 import com.example.ui.screens.TermsScreen
 import com.example.ui.screens.TradeScreen
 import com.example.ui.theme.CoimaxTheme
-import com.example.ui.theme.IceBlue
-import com.example.ui.theme.LiquidNavTop
+import com.example.ui.theme.LocalCoimaxGlass
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.Sapphire
 import com.example.ui.theme.SkyBright
-import com.example.ui.theme.SkyPrimary
 import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.TextMuted
 
 private object CoimaxRoute {
   const val HOME = "home"
@@ -104,16 +101,17 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     setContent {
-      CoimaxTheme {
-        CoimaxApp()
+      val vm: CoimaxViewModel = viewModel()
+      val state by vm.uiState.collectAsStateWithLifecycle()
+      CoimaxTheme(darkTheme = state.darkMode) {
+        CoimaxApp(vm = vm, state = state)
       }
     }
   }
 }
 
 @Composable
-private fun CoimaxApp(vm: CoimaxViewModel = viewModel()) {
-  val state by vm.uiState.collectAsStateWithLifecycle()
+private fun CoimaxApp(vm: CoimaxViewModel, state: CoimaxUiState) {
   val context = LocalContext.current
   val snackbarHostState = remember { SnackbarHostState() }
   var showDeposit by remember { mutableStateOf(false) }
@@ -128,10 +126,11 @@ private fun CoimaxApp(vm: CoimaxViewModel = viewModel()) {
     vm.clearSnack()
   }
 
-  // Trigger Admin Home Promo Pop-up once per message per session when active & unexpired
+  // Trigger Admin Home Promo Pop-up once per message per session when active, auto mode, & unexpired
   LaunchedEffect(
     state.user?.id,
     state.config.popupEnabled,
+    state.config.popupMode,
     state.config.popupTitle,
     state.config.popupMessage,
     state.config.popupExpiresAtMs,
@@ -140,6 +139,7 @@ private fun CoimaxApp(vm: CoimaxViewModel = viewModel()) {
     val cfg = state.config
     val active =
       cfg.popupEnabled &&
+        cfg.popupMode != "manual" &&
         cfg.popupMessage.isNotBlank() &&
         (cfg.popupExpiresAtMs == 0L || System.currentTimeMillis() <= cfg.popupExpiresAtMs)
     val key = "$uid|${cfg.popupTitle}|${cfg.popupMessage}|${cfg.popupExpiresAtMs}"
@@ -289,7 +289,7 @@ private fun CoimaxSplashScreen(appName: String, logoUrl: String) {
         style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
         color = SurfaceWhite,
       )
-      CircularProgressIndicator(color = SurfaceWhite, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
+      AnimatedDotsLoader(color = SurfaceWhite, dotSize = 9.dp, spacing = 7.dp)
     }
   }
 }
@@ -364,6 +364,7 @@ private fun AuthenticatedShell(
               state = state,
               onRefresh = vm::refreshAll,
               onToggleHideBalance = vm::toggleHideBalance,
+              onToggleDarkMode = vm::toggleDarkMode,
               onOpenDeposit = onOpenDeposit,
               onOpenWithdraw = onOpenWithdraw,
               onOpenTrade = { navigateTo(CoimaxRoute.TRADE) },
@@ -402,6 +403,7 @@ private fun AuthenticatedShell(
               state = state,
               onRefresh = vm::refreshAll,
               onBack = goBack,
+              onToggleDarkMode = vm::toggleDarkMode,
               onOpenDeposit = onOpenDeposit,
               onOpenWithdraw = onOpenWithdraw,
               onNavigate = navigateTo,
@@ -415,7 +417,6 @@ private fun AuthenticatedShell(
             TradeScreen(
               state = state,
               onRefresh = vm::refreshAll,
-              onToggleTradeMode = vm::setAutoTradeMode,
               onBack = goBack,
               onTrade = vm::tradeCoin,
             )
@@ -450,18 +451,21 @@ private fun AuthenticatedShell(
               onReviewWithdraw = vm::reviewWithdraw,
               onUpsertPlan = vm::adminUpsertPlan,
               onDeletePlan = vm::adminDeletePlan,
+              onReorderPlans = vm::adminReorderPlans,
               onBroadcastNotification = vm::adminBroadcastNotification,
               onCreditDueIncomeNow = vm::adminCreditDueIncomeNow,
               onUpdateConfig = vm::updateGlobalConfig,
+              onUploadImage = vm::uploadAdminImage,
             )
           }
         }
       }
 
       if (isExpanded) {
+        val glass = LocalCoimaxGlass.current
         Row(modifier = Modifier.fillMaxSize()) {
           NavigationRail(
-            containerColor = LiquidNavTop,
+            containerColor = glass.navTop,
             header = {
               Column(
                 modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
@@ -487,11 +491,11 @@ private fun AuthenticatedShell(
                 label = { Text(label, maxLines = 1) },
                 colors =
                   NavigationRailItemDefaults.colors(
-                    selectedIconColor = SkyPrimary,
-                    selectedTextColor = SkyPrimary,
-                    indicatorColor = IceBlue,
-                    unselectedIconColor = TextMuted,
-                    unselectedTextColor = TextMuted,
+                    selectedIconColor = SkyBright,
+                    selectedTextColor = SkyBright,
+                    indicatorColor = glass.chipBg,
+                    unselectedIconColor = glass.mutedText,
+                    unselectedTextColor = glass.mutedText,
                   ),
                 modifier = Modifier.testTag("rail_item_${tab.route}"),
               )

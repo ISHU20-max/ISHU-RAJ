@@ -59,6 +59,7 @@ import com.example.ui.theme.BorderSoft
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.InputBg
+import com.example.ui.theme.LocalCoimaxGlass
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.NavyMid
 import com.example.ui.theme.Sapphire
@@ -66,6 +67,7 @@ import com.example.ui.theme.SkyBright
 import com.example.ui.theme.SkyPrimary
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TextMuted
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.delay
 
 @Composable
@@ -79,8 +81,14 @@ fun AuthScreen(
   onSendForgotOtp: (String) -> Unit,
   onConfirmForgotOtp: (String, String, String) -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
+  val bgColors = if (glass.isDark) {
+    listOf(Color(0xFF05070B), Color(0xFF141A24), Color(0xFF374151))
+  } else {
+    listOf(NavyDeep, Sapphire, SkyBright)
+  }
   Box(
-    modifier = Modifier.fillMaxSize().background(Brush.linearGradient(listOf(NavyDeep, Sapphire, SkyBright))),
+    modifier = Modifier.fillMaxSize().background(Brush.linearGradient(bgColors)),
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
       drawCircle(
@@ -116,7 +124,7 @@ fun AuthScreen(
               is AuthStep.ResetPasswordOtp -> "Enter Reset OTP"
             },
             style = MaterialTheme.typography.headlineMedium,
-            color = NavyMid,
+            color = glass.titleText,
           )
           Text(
             text = when (state.authStep) {
@@ -127,7 +135,7 @@ fun AuthScreen(
               is AuthStep.ResetPasswordOtp -> "Enter OTP sent to ${state.authStep.email} & set a new password"
             },
             style = MaterialTheme.typography.bodyMedium,
-            color = TextMuted,
+            color = glass.mutedText,
             textAlign = TextAlign.Center,
           )
           Spacer(Modifier.height(10.dp))
@@ -163,6 +171,7 @@ private fun AuthField(
   keyboardType: KeyboardType = KeyboardType.Text,
   testTag: String,
 ) {
+  val glass = LocalCoimaxGlass.current
   var visible by remember { mutableStateOf(false) }
   OutlinedTextField(
     value = value,
@@ -178,17 +187,19 @@ private fun AuthField(
           Icon(
             imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
             contentDescription = if (visible) "Hide password" else "Show password",
-            tint = TextMuted,
+            tint = glass.mutedText,
           )
         }
       }
     } else null,
     shape = RoundedCornerShape(14.dp),
     colors = OutlinedTextFieldDefaults.colors(
-      unfocusedContainerColor = InputBg,
-      focusedContainerColor = InputBg,
-      unfocusedBorderColor = BorderSoft,
-      focusedBorderColor = SkyPrimary,
+      unfocusedContainerColor = glass.inputBg,
+      focusedContainerColor = glass.inputBg,
+      unfocusedBorderColor = glass.border,
+      focusedBorderColor = SkyBright,
+      focusedTextColor = glass.titleText,
+      unfocusedTextColor = glass.titleText,
     ),
     modifier = Modifier.fillMaxWidth().testTag(testTag),
   )
@@ -200,11 +211,12 @@ private fun LoginForm(
   onSignIn: (String, String, Boolean) -> Unit,
   onStepChange: (AuthStep) -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
   var identifier by remember { mutableStateOf("") }
   var password by remember { mutableStateOf("") }
   var rememberMe by remember(state.rememberMe) { mutableStateOf(state.rememberMe) }
 
-  AuthField(identifier, { identifier = it }, "Email Address", "you@example.com", keyboardType = KeyboardType.Email, testTag = "login_id_input")
+  AuthField(identifier, { identifier = it.trim() }, "Email Address", "you@example.com", keyboardType = KeyboardType.Email, testTag = "login_id_input")
   Spacer(Modifier.height(10.dp))
   AuthField(password, { password = it }, "Password", "Enter password", isPassword = true, testTag = "login_password_input")
   Row(
@@ -221,13 +233,13 @@ private fun LoginForm(
         onCheckedChange = { rememberMe = it },
         colors = CheckboxDefaults.colors(checkedColor = SkyPrimary),
       )
-      Text("Remember me", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp), color = NavyMid)
+      Text("Remember me", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp), color = glass.titleText)
     }
     Box(
       modifier = Modifier.minimumInteractiveComponentSize().clickable { onStepChange(AuthStep.ForgotPassword) }.padding(horizontal = 4.dp),
       contentAlignment = Alignment.Center,
     ) {
-      Text("Forgot Password?", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp), color = SkyPrimary)
+      Text("Forgot Password?", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp), color = glass.accentText)
     }
   }
   AuthFeedback(state.authError, state.authInfo)
@@ -235,17 +247,17 @@ private fun LoginForm(
   GradientButton(
     text = if (state.isBusy) "Signing in..." else "Login",
     enabled = !state.isBusy,
-    onClick = { onSignIn(identifier, password, rememberMe) },
+    onClick = { onSignIn(identifier.trim(), password, rememberMe) },
     testTag = "login_submit_button",
   )
   Spacer(Modifier.height(12.dp))
   Row(verticalAlignment = Alignment.CenterVertically) {
-    Text("New here? ", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+    Text("New here? ", style = MaterialTheme.typography.bodyMedium, color = glass.mutedText)
     Box(
       modifier = Modifier.minimumInteractiveComponentSize().clickable { onStepChange(AuthStep.SignUp) }.padding(horizontal = 6.dp),
       contentAlignment = Alignment.Center,
     ) {
-      Text("Create Account", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = SkyPrimary)
+      Text("Create Account", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = glass.accentText)
     }
   }
 }

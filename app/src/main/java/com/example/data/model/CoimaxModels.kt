@@ -45,11 +45,17 @@ data class AppConfig(
   val popupTitle: String = "Welcome to Coimax!",
   val popupMessage: String = "Check out our brand-new VIP & High-Yield Invest plans today.",
   val popupImageUrl: String = "",
+  val popupImageRatio: String = "16:9",
   val popupSeconds: Int = 8,
   val popupExpiresAtMs: Long = 0L,
   val payoutMode: String = "auto", // "auto" or "manual"
   val payoutHourIst: Int = 0,
   val payoutMinuteIst: Int = 0,
+  val depositMode: String = "manual", // "auto" or "manual"
+  val withdrawMode: String = "manual", // "auto" or "manual"
+  val popupMode: String = "auto", // "auto" or "manual"
+  val notifyMode: String = "auto", // "auto" or "manual"
+  val webPortalUrl: String = "",
 )
 
 data class PlanSpec(

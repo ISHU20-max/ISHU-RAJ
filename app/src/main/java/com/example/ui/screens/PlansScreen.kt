@@ -39,9 +39,8 @@ import com.example.ui.CoimaxUiState
 import com.example.ui.components.SectionHeader
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldDeep
-import com.example.ui.theme.IceBlue
+import com.example.ui.theme.LocalCoimaxGlass
 import com.example.ui.theme.NavyMid
-import com.example.ui.theme.OceanBlue
 import com.example.ui.theme.SkyPrimary
 import com.example.ui.theme.SurfaceWhite
 
@@ -117,11 +116,12 @@ private fun CategoryTab(
   modifier: Modifier = Modifier,
   onClick: () -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
   val bg =
     when {
       selected && isGold -> Brush.linearGradient(listOf(GoldAccent, GoldDeep))
       selected -> Brush.linearGradient(listOf(SkyPrimary, NavyMid))
-      else -> Brush.linearGradient(listOf(IceBlue, IceBlue))
+      else -> Brush.linearGradient(listOf(glass.chipBg, glass.chipBg))
     }
   Box(
     modifier = modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).background(bg).clickable(onClick = onClick),
@@ -130,7 +130,7 @@ private fun CategoryTab(
     Text(
       label,
       style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-      color = if (selected) SurfaceWhite else OceanBlue,
+      color = if (selected) SurfaceWhite else glass.accentText,
     )
   }
 }

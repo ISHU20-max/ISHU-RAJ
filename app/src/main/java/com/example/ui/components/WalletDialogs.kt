@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,13 +80,17 @@ import com.example.ui.theme.GoldSoftBgEnd
 import com.example.ui.theme.GoldTextDark
 import com.example.ui.theme.IceBlue
 import com.example.ui.theme.InputBg
+import com.example.ui.theme.LocalCoimaxGlass
 import com.example.ui.theme.NavyMid
 import com.example.ui.theme.OceanBlue
 import com.example.ui.theme.SkyPrimary
+import com.example.ui.theme.SuccessBright
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.SuccessSoft
+import com.example.ui.theme.SuccessSoftDark
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TextMuted
+import androidx.compose.ui.graphics.Color
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -171,12 +174,14 @@ fun DepositDialog(
   onDismiss: () -> Unit,
   onSubmit: (Double, String) -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
+  val dialogBg = if (glass.isDark) Color(0xFF151C28) else SurfaceWhite
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val presets = listOf(300, 1000, 5000, 20000, 50000, 100000)
   var amountText by remember { mutableStateOf("1000") }
   var utrText by remember { mutableStateOf("") }
-  var paymentNote by remember(userUid) { mutableStateOf(DynamicQrHelper.generatePaymentNote(userUid)) }
+  val paymentNote = remember(userUid) { DynamicQrHelper.generatePaymentNote(userUid) }
   var copiedUpi by remember { mutableStateOf(false) }
   var copiedNote by remember { mutableStateOf(false) }
   var qrSaved by remember { mutableStateOf(false) }
@@ -259,7 +264,8 @@ fun DepositDialog(
     Surface(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
       shape = RoundedCornerShape(26.dp),
-      color = SurfaceWhite,
+      color = dialogBg,
+      border = if (glass.isDark) BorderStroke(1.dp, glass.glassBorderTop) else null,
     ) {
       Column(
         modifier = Modifier.padding(18.dp).verticalScroll(rememberScrollState()),
@@ -270,9 +276,9 @@ fun DepositDialog(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text(if (showTimer) "Complete Payment" else "Deposit Funds", style = MaterialTheme.typography.titleLarge)
+          Text(if (showTimer) "Complete Payment" else "Deposit Funds", style = MaterialTheme.typography.titleLarge, color = glass.titleText)
           IconButton(onClick = onDismiss) {
-            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close))
+            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close), tint = glass.titleText)
           }
         }
 
@@ -333,57 +339,47 @@ fun DepositDialog(
         }
 
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedButton(
-            onClick = {
-              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                performSaveQr()
-              } else {
-                val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-                if (hasPerm) performSaveQr()
-                else legacyWritePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-              }
-            },
-            enabled = !isSavingQr && dynamicQrBitmap != null,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, if (qrSaved) SuccessGreen else BorderSoft),
-            modifier = Modifier.testTag("save_qr_button").minimumInteractiveComponentSize(),
-          ) {
-            Icon(
-              imageVector = if (qrSaved) Icons.Filled.Check else Icons.Filled.Download,
-              contentDescription = if (qrSaved) "QR Saved" else "Save QR",
-              tint = if (qrSaved) SuccessGreen else OceanBlue,
-              modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(5.dp))
-            Text(
-              if (qrSaved) "Saved!" else "Save QR",
-              style = MaterialTheme.typography.labelLarge,
-              color = if (qrSaved) SuccessGreen else OceanBlue,
-            )
-          }
-          OutlinedButton(
-            onClick = { paymentNote = DynamicQrHelper.generatePaymentNote(userUid) },
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, BorderSoft),
-            modifier = Modifier.minimumInteractiveComponentSize(),
-          ) {
-            Icon(Icons.Filled.Refresh, contentDescription = "New note", tint = OceanBlue, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("New Note", style = MaterialTheme.typography.labelLarge, color = OceanBlue)
-          }
+        OutlinedButton(
+          onClick = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+              performSaveQr()
+            } else {
+              val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+              if (hasPerm) performSaveQr()
+              else legacyWritePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+          },
+          enabled = !isSavingQr && dynamicQrBitmap != null,
+          shape = RoundedCornerShape(14.dp),
+          border = BorderStroke(1.dp, if (qrSaved) SuccessGreen else glass.border),
+          modifier = Modifier.testTag("save_qr_button").minimumInteractiveComponentSize(),
+        ) {
+          Icon(
+            imageVector = if (qrSaved) Icons.Filled.Check else Icons.Filled.Download,
+            contentDescription = if (qrSaved) "QR Saved" else "Save QR",
+            tint = if (qrSaved) SuccessGreen else glass.accentText,
+            modifier = Modifier.size(16.dp),
+          )
+          Spacer(Modifier.width(5.dp))
+          Text(
+            if (qrSaved) "Saved!" else "Save QR",
+            style = MaterialTheme.typography.labelLarge,
+            color = if (qrSaved) SuccessGreen else glass.accentText,
+          )
         }
 
         Spacer(Modifier.height(10.dp))
-        // Unique Random Payment Note pill
+        // Unique Auto UPI Payment Note (read-only view + copy)
         Row(
-          modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SuccessSoft.copy(alpha = 0.7f)).padding(horizontal = 12.dp, vertical = 8.dp),
+          modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(if (glass.isDark) SuccessSoftDark else SuccessSoft.copy(alpha = 0.7f))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Column(modifier = Modifier.weight(1f)) {
-            Text("Auto UPI Payment Note", style = MaterialTheme.typography.labelSmall, color = SuccessGreen)
-            Text(paymentNote, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold), color = NavyMid)
+            Text("UPI Payment Note", style = MaterialTheme.typography.labelSmall, color = if (glass.isDark) SuccessBright else SuccessGreen)
+            Text(paymentNote, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold), color = glass.titleText)
           }
           Box(
             modifier = Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(8.dp))
@@ -435,7 +431,7 @@ fun DepositDialog(
                 Surface(
                   modifier = Modifier.weight(1f).minimumInteractiveComponentSize().padding(vertical = 2.dp),
                   shape = RoundedCornerShape(12.dp),
-                  color = if (selected) NavyMid else IceBlue,
+                  color = if (selected) NavyMid else glass.chipBg,
                   border = if (selected) BorderStroke(1.5.dp, SkyPrimary) else null,
                   onClick = { amountText = preset.toString(); localError = "" },
                 ) {
@@ -443,7 +439,7 @@ fun DepositDialog(
                     Text(
                       "₹${if (preset >= 1000) "${preset / 1000}K" else preset}",
                       style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                      color = if (selected) SurfaceWhite else OceanBlue,
+                      color = if (selected) SurfaceWhite else glass.accentText,
                     )
                   }
                 }
@@ -458,7 +454,14 @@ fun DepositDialog(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
-            colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = InputBg, focusedContainerColor = InputBg, unfocusedBorderColor = BorderSoft, focusedBorderColor = SkyPrimary),
+            colors = OutlinedTextFieldDefaults.colors(
+              unfocusedContainerColor = glass.inputBg,
+              focusedContainerColor = glass.inputBg,
+              unfocusedBorderColor = glass.border,
+              focusedBorderColor = SkyPrimary,
+              focusedTextColor = glass.titleText,
+              unfocusedTextColor = glass.titleText,
+            ),
             modifier = Modifier.fillMaxWidth().testTag("deposit_amount_input"),
           )
           Spacer(Modifier.height(8.dp))
@@ -498,7 +501,14 @@ fun DepositDialog(
           placeholder = { Text("Enter 12-digit UTR") },
           singleLine = true,
           shape = RoundedCornerShape(14.dp),
-          colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = InputBg, focusedContainerColor = InputBg, unfocusedBorderColor = BorderSoft, focusedBorderColor = SkyPrimary),
+          colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = glass.inputBg,
+            focusedContainerColor = glass.inputBg,
+            unfocusedBorderColor = glass.border,
+            focusedBorderColor = SkyPrimary,
+            focusedTextColor = glass.titleText,
+            unfocusedTextColor = glass.titleText,
+          ),
           modifier = Modifier.fillMaxWidth().testTag("deposit_utr_input"),
         )
         if (localError.isNotBlank()) {
@@ -537,6 +547,8 @@ fun WithdrawDialog(
   onDismiss: () -> Unit,
   onSubmit: (Double, String) -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
+  val dialogBg = if (glass.isDark) Color(0xFF151C28) else SurfaceWhite
   val presets = listOf(300, 1000, 5000, 10000, 50000, 100000)
   var amountText by remember { mutableStateOf("") }
   var upiText by remember(savedUpi) { mutableStateOf(savedUpi) }
@@ -549,7 +561,8 @@ fun WithdrawDialog(
     Surface(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
       shape = RoundedCornerShape(26.dp),
-      color = SurfaceWhite,
+      color = dialogBg,
+      border = if (glass.isDark) BorderStroke(1.dp, glass.glassBorderTop) else null,
     ) {
       Column(modifier = Modifier.padding(20.dp).verticalScroll(rememberScrollState())) {
         Row(
@@ -557,12 +570,12 @@ fun WithdrawDialog(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text("Withdraw Funds", style = MaterialTheme.typography.titleLarge)
+          Text("Withdraw Funds", style = MaterialTheme.typography.titleLarge, color = glass.titleText)
           IconButton(onClick = onDismiss) {
-            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close))
+            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close), tint = glass.titleText)
           }
         }
-        Text("Available balance: ${CoimaxFormat.rupee(availableBalance)}", style = MaterialTheme.typography.bodyMedium, color = SuccessGreen, fontWeight = FontWeight.Bold)
+        Text("Available balance: ${CoimaxFormat.rupee(availableBalance)}", style = MaterialTheme.typography.bodyMedium, color = if (glass.isDark) SuccessBright else SuccessGreen, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         presets.chunked(3).forEach { row ->
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -571,14 +584,14 @@ fun WithdrawDialog(
               Surface(
                 modifier = Modifier.weight(1f).minimumInteractiveComponentSize().padding(vertical = 2.dp),
                 shape = RoundedCornerShape(12.dp),
-                color = if (selected) NavyMid else IceBlue,
+                color = if (selected) NavyMid else glass.chipBg,
                 onClick = { amountText = preset.toString(); localError = "" },
               ) {
                 Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                   Text(
                     "₹${if (preset >= 1000) "${preset / 1000}K" else preset}",
                     style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                    color = if (selected) SurfaceWhite else OceanBlue,
+                    color = if (selected) SurfaceWhite else glass.accentText,
                   )
                 }
               }
@@ -593,7 +606,14 @@ fun WithdrawDialog(
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
           singleLine = true,
           shape = RoundedCornerShape(14.dp),
-          colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = InputBg, focusedContainerColor = InputBg, unfocusedBorderColor = BorderSoft, focusedBorderColor = SkyPrimary),
+          colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = glass.inputBg,
+            focusedContainerColor = glass.inputBg,
+            unfocusedBorderColor = glass.border,
+            focusedBorderColor = SkyPrimary,
+            focusedTextColor = glass.titleText,
+            unfocusedTextColor = glass.titleText,
+          ),
           modifier = Modifier.fillMaxWidth().testTag("withdraw_amount_input"),
         )
         Spacer(Modifier.height(10.dp))
@@ -604,7 +624,14 @@ fun WithdrawDialog(
           placeholder = { Text("example@upi / @paytm / @ybl") },
           singleLine = true,
           shape = RoundedCornerShape(14.dp),
-          colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = InputBg, focusedContainerColor = InputBg, unfocusedBorderColor = BorderSoft, focusedBorderColor = SkyPrimary),
+          colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = glass.inputBg,
+            focusedContainerColor = glass.inputBg,
+            unfocusedBorderColor = glass.border,
+            focusedBorderColor = SkyPrimary,
+            focusedTextColor = glass.titleText,
+            unfocusedTextColor = glass.titleText,
+          ),
           modifier = Modifier.fillMaxWidth().testTag("withdraw_upi_input"),
         )
         if (localError.isNotBlank()) {

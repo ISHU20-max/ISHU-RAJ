@@ -34,11 +34,13 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.HeadsetMic
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -76,28 +78,26 @@ import com.example.R
 import com.example.data.model.AvatarPresets
 import com.example.ui.CoimaxFormat
 import com.example.ui.CoimaxUiState
+import com.example.ui.components.AnimatedLiquidSwitch
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientButton
 import com.example.ui.components.GradientOceanHeader
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SubtleAdminFooter
-import com.example.ui.theme.BorderSoft
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.DangerSoft
-import com.example.ui.theme.DividerLight
+import com.example.ui.theme.DangerSoftDark
 import com.example.ui.theme.GoldLight
-import com.example.ui.theme.IceBlue
-import com.example.ui.theme.IceTint
-import com.example.ui.theme.InputBg
+import com.example.ui.theme.LocalCoimaxGlass
 import com.example.ui.theme.NavyDeep
-import com.example.ui.theme.NavyMid
 import com.example.ui.theme.OceanBlue
 import com.example.ui.theme.SkyBright
 import com.example.ui.theme.SkyPrimary
+import com.example.ui.theme.SuccessBright
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.SuccessSoft
+import com.example.ui.theme.SuccessSoftDark
 import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.TextMuted
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,6 +105,7 @@ fun ProfileScreen(
   state: CoimaxUiState,
   onRefresh: () -> Unit,
   onBack: () -> Unit,
+  onToggleDarkMode: () -> Unit,
   onOpenDeposit: () -> Unit,
   onOpenWithdraw: () -> Unit,
   onNavigate: (String) -> Unit,
@@ -113,6 +114,7 @@ fun ProfileScreen(
   onOpenAdmin: () -> Unit,
   onLogout: () -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
   val context = LocalContext.current
   val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
   val user = state.user
@@ -196,14 +198,14 @@ fun ProfileScreen(
                 Text(
                   text = user?.name ?: "Member",
                   style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                  color = NavyMid,
+                  color = glass.titleText,
                   modifier = Modifier.testTag("profile_permanent_name"),
                 )
-                Text("UID: ${user?.uid ?: "—"}", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                Text("UID: ${user?.uid ?: "—"}", style = MaterialTheme.typography.bodySmall, color = glass.mutedText)
 
                 Spacer(Modifier.height(10.dp))
                 // Animated avatar selector strip
-                Text("Choose Avatar (or tap Edit above for Gallery)", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                Text("Choose Avatar (or tap Edit above for Gallery)", style = MaterialTheme.typography.labelSmall, color = glass.mutedText)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                   AvatarPresets.all.forEach { (presetKey, drawableRes) ->
@@ -212,7 +214,7 @@ fun ProfileScreen(
                       modifier = Modifier.size(48.dp)
                         .testTag("avatar_preset_$presetKey")
                         .clip(CircleShape)
-                        .border(if (selected) 3.dp else 1.dp, if (selected) SkyPrimary else BorderSoft, CircleShape)
+                        .border(if (selected) 3.dp else 1.dp, if (selected) SkyPrimary else glass.border, CircleShape)
                         .clickable { onUpdateAvatar(presetKey) },
                     ) {
                       AsyncImage(
@@ -227,28 +229,28 @@ fun ProfileScreen(
 
                 Spacer(Modifier.height(12.dp))
                 Row(
-                  modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(IceTint).padding(12.dp),
+                  modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(glass.subtleBg).padding(12.dp),
                   horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
                   Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Balance", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                    Text(CoimaxFormat.rupee(user?.balance ?: 0.0), style = MaterialTheme.typography.titleMedium, color = NavyMid)
+                    Text("Balance", style = MaterialTheme.typography.labelSmall, color = glass.mutedText)
+                    Text(CoimaxFormat.rupee(user?.balance ?: 0.0), style = MaterialTheme.typography.titleMedium, color = glass.titleText)
                   }
                   val pnl = state.totalPnL
                   Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("P/L", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                    Text("P/L", style = MaterialTheme.typography.labelSmall, color = glass.mutedText)
                     Text(
                       "${if (pnl >= 0) "+" else "−"}${CoimaxFormat.rupee(kotlin.math.abs(pnl))}",
                       style = MaterialTheme.typography.titleMedium,
-                      color = if (pnl < 0) DangerRed else SuccessGreen,
+                      color = if (pnl < 0) DangerRed else (if (glass.isDark) SuccessBright else SuccessGreen),
                     )
                   }
                 }
 
                 Spacer(Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                  WalletMiniCard("Deposit", "Add funds", Icons.Filled.ArrowDownward, SuccessSoft, SuccessGreen, onOpenDeposit, Modifier.weight(1f).testTag("profile_deposit_button"))
-                  WalletMiniCard("Withdraw", "Cash out", Icons.Filled.ArrowUpward, DangerSoft, DangerRed, onOpenWithdraw, Modifier.weight(1f).testTag("profile_withdraw_button"))
+                  WalletMiniCard("Deposit", "Add funds", Icons.Filled.ArrowDownward, if (glass.isDark) SuccessSoftDark else SuccessSoft, if (glass.isDark) SuccessBright else SuccessGreen, onOpenDeposit, Modifier.weight(1f).testTag("profile_deposit_button"))
+                  WalletMiniCard("Withdraw", "Cash out", Icons.Filled.ArrowUpward, if (glass.isDark) DangerSoftDark else DangerSoft, DangerRed, onOpenWithdraw, Modifier.weight(1f).testTag("profile_withdraw_button"))
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -263,9 +265,55 @@ fun ProfileScreen(
         }
       }
 
+      // Liquid Glass Theme Switch Card
       item {
-        GlassCard(modifier = Modifier.fillMaxWidth().offset(y = (-28).dp).padding(horizontal = 14.dp), cornerRadius = 20.dp) {
-          Text("Save Your UPI ID", style = MaterialTheme.typography.titleSmall, color = OceanBlue)
+        GlassCard(modifier = Modifier.fillMaxWidth().offset(y = (-30).dp).padding(horizontal = 14.dp), cornerRadius = 20.dp) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+              modifier = Modifier.weight(1f),
+            ) {
+              Box(
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+                  .background(Brush.linearGradient(if (state.darkMode) listOf(Color(0xFF1E3A5F), SkyPrimary) else listOf(GoldLight, SkyBright))),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(
+                  imageVector = if (state.darkMode) Icons.Filled.DarkMode else Icons.Filled.LightMode,
+                  contentDescription = null,
+                  tint = SurfaceWhite,
+                  modifier = Modifier.size(20.dp),
+                )
+              }
+              Column {
+                Text("Appearance", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = glass.titleText)
+                Text(
+                  text = if (state.darkMode) "Dark Liquid Glass" else "White Liquid Glass",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = glass.mutedText,
+                )
+              }
+            }
+            AnimatedLiquidSwitch(
+              checked = state.darkMode,
+              onCheckedChange = { onToggleDarkMode() },
+              activeColor = SkyPrimary,
+              checkedIcon = Icons.Filled.DarkMode,
+              uncheckedIcon = Icons.Filled.LightMode,
+              testTag = "profile_dark_mode_switch",
+            )
+          }
+        }
+      }
+
+      item {
+        GlassCard(modifier = Modifier.fillMaxWidth().offset(y = (-22).dp).padding(horizontal = 14.dp), cornerRadius = 20.dp) {
+          Text("Save Your UPI ID", style = MaterialTheme.typography.titleSmall, color = glass.accentText)
           Spacer(Modifier.height(8.dp))
           OutlinedTextField(
             value = upiDraft,
@@ -273,7 +321,14 @@ fun ProfileScreen(
             placeholder = { Text("yourname@upi / @paytm / @ybl") },
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = InputBg, focusedContainerColor = InputBg, unfocusedBorderColor = BorderSoft, focusedBorderColor = SkyPrimary),
+            colors = OutlinedTextFieldDefaults.colors(
+              unfocusedContainerColor = glass.inputBg,
+              focusedContainerColor = glass.inputBg,
+              unfocusedBorderColor = glass.border,
+              focusedBorderColor = SkyPrimary,
+              focusedTextColor = glass.titleText,
+              unfocusedTextColor = glass.titleText,
+            ),
             modifier = Modifier.fillMaxWidth().testTag("profile_upi_input"),
           )
           Spacer(Modifier.height(10.dp))
@@ -282,19 +337,19 @@ fun ProfileScreen(
       }
 
       item {
-        SectionHeader(title = "Menu", modifier = Modifier.offset(y = (-16).dp))
-        GlassCard(modifier = Modifier.fillMaxWidth().offset(y = (-12).dp).padding(horizontal = 14.dp), cornerRadius = 20.dp) {
+        SectionHeader(title = "Menu", modifier = Modifier.offset(y = (-12).dp))
+        GlassCard(modifier = Modifier.fillMaxWidth().offset(y = (-8).dp).padding(horizontal = 14.dp), cornerRadius = 20.dp) {
           MenuRow(Icons.Filled.Inventory2, "My Plans", "Invest & VIP plans") { onNavigate("plans") }
-          HorizontalDivider(color = DividerLight)
+          HorizontalDivider(color = glass.divider)
           MenuRow(Icons.Filled.Groups, "Referrals", "Invite & earn") { onNavigate("team") }
-          HorizontalDivider(color = DividerLight)
+          HorizontalDivider(color = glass.divider)
           MenuRow(Icons.Filled.History, "History", "All transactions") { onNavigate("history") }
-          HorizontalDivider(color = DividerLight)
+          HorizontalDivider(color = glass.divider)
           val notifSub = if (state.unreadNotificationsCount > 0) "${state.unreadNotificationsCount} unread alerts" else "Recent alerts"
           MenuRow(Icons.Filled.Notifications, "Notifications", notifSub) { onNavigate("notifications") }
-          HorizontalDivider(color = DividerLight)
+          HorizontalDivider(color = glass.divider)
           MenuRow(Icons.Filled.Description, "Terms", "Rules & policy") { onNavigate("terms") }
-          HorizontalDivider(color = DividerLight)
+          HorizontalDivider(color = glass.divider)
           MenuRow(Icons.Filled.HeadsetMic, "Support", "Telegram") {
             val rawUrl = state.config.supportTg.trim()
             if (rawUrl.startsWith("https://") || rawUrl.startsWith("http://")) {
@@ -303,7 +358,7 @@ fun ProfileScreen(
               }
             }
           }
-          HorizontalDivider(color = DividerLight)
+          HorizontalDivider(color = glass.divider)
           MenuRow(Icons.AutoMirrored.Filled.Logout, "Logout", "Sign out", tint = DangerRed, onClick = onLogout)
         }
       }
@@ -325,23 +380,25 @@ private fun WalletMiniCard(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  Surface(modifier = modifier, shape = RoundedCornerShape(18.dp), color = SurfaceWhite, border = BorderStroke(1.dp, IceBlue), onClick = onClick) {
+  val glass = LocalCoimaxGlass.current
+  Surface(modifier = modifier, shape = RoundedCornerShape(18.dp), color = glass.glassTop, border = BorderStroke(1.dp, glass.glassBorderTop), onClick = onClick) {
     Column(modifier = Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
       Box(modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(bg), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = title, tint = fg, modifier = Modifier.size(22.dp))
       }
       Spacer(Modifier.height(6.dp))
-      Text(title, style = MaterialTheme.typography.labelLarge, color = NavyMid)
-      Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+      Text(title, style = MaterialTheme.typography.labelLarge, color = glass.titleText)
+      Text(subtitle, style = MaterialTheme.typography.labelSmall, color = glass.mutedText)
     }
   }
 }
 
 @Composable
 private fun CountLabel(count: String, label: String) {
+  val glass = LocalCoimaxGlass.current
   Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Text(count, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = NavyMid)
-    Text(label, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+    Text(count, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = glass.titleText)
+    Text(label, style = MaterialTheme.typography.labelSmall, color = glass.mutedText)
   }
 }
 
@@ -353,6 +410,7 @@ private fun MenuRow(
   tint: Color = SurfaceWhite,
   onClick: () -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
   Row(
     modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().clickable(onClick = onClick).padding(vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -365,9 +423,9 @@ private fun MenuRow(
       Icon(icon, contentDescription = null, tint = if (tint == DangerRed) Color(0xFFFEE2E2) else tint, modifier = Modifier.size(19.dp))
     }
     Column(modifier = Modifier.weight(1f)) {
-      Text(title, style = MaterialTheme.typography.titleSmall, color = if (tint == DangerRed) DangerRed else NavyMid)
-      Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+      Text(title, style = MaterialTheme.typography.titleSmall, color = if (tint == DangerRed) DangerRed else glass.titleText)
+      Text(subtitle, style = MaterialTheme.typography.bodySmall, color = glass.mutedText)
     }
-    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
+    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = glass.mutedText)
   }
 }

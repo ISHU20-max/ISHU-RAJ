@@ -78,11 +78,27 @@ data class AppConfigDto(
   @Json(name = "popup_title") val popupTitle: String? = "Welcome to Coimax!",
   @Json(name = "popup_message") val popupMessage: String? = "",
   @Json(name = "popup_image_url") val popupImageUrl: String? = "",
+  @Json(name = "popup_image_ratio") val popupImageRatio: String? = "16:9",
   @Json(name = "popup_seconds") val popupSeconds: Int? = 8,
   @Json(name = "popup_expires_at") val popupExpiresAt: String? = null,
   @Json(name = "payout_mode") val payoutMode: String? = "auto",
   @Json(name = "payout_hour_ist") val payoutHourIst: Int? = 0,
   @Json(name = "payout_minute_ist") val payoutMinuteIst: Int? = 0,
+  @Json(name = "deposit_mode") val depositMode: String? = "manual",
+  @Json(name = "withdraw_mode") val withdrawMode: String? = "manual",
+  @Json(name = "popup_mode") val popupMode: String? = "auto",
+  @Json(name = "notify_mode") val notifyMode: String? = "auto",
+  @Json(name = "web_portal_url") val webPortalUrl: String? = "",
+)
+
+@JsonClass(generateAdapter = true)
+data class AppConfigExtrasPatchBody(
+  @Json(name = "popup_image_ratio") val popupImageRatio: String,
+  @Json(name = "deposit_mode") val depositMode: String,
+  @Json(name = "withdraw_mode") val withdrawMode: String,
+  @Json(name = "popup_mode") val popupMode: String,
+  @Json(name = "notify_mode") val notifyMode: String,
+  @Json(name = "web_portal_url") val webPortalUrl: String,
 )
 
 @JsonClass(generateAdapter = true)

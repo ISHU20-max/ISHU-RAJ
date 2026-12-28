@@ -23,6 +23,7 @@ class SessionPreferences(private val context: Context) {
   private val keyActiveUserId = stringPreferencesKey("active_user_id")
   private val keyRememberMe = booleanPreferencesKey("remember_me")
   private val keyHideBalance = booleanPreferencesKey("hide_balance")
+  private val keyDarkMode = booleanPreferencesKey("dark_mode")
   private val keyAdminHash = stringPreferencesKey("local_admin_hash")
   private val keyAdminSalt = stringPreferencesKey("local_admin_salt")
   private val keyEncAccessToken = stringPreferencesKey("enc_access_token")
@@ -177,6 +178,13 @@ class SessionPreferences(private val context: Context) {
 
   suspend fun setHideBalance(hidden: Boolean) {
     context.coimaxPrefs.edit { it[keyHideBalance] = hidden }
+  }
+
+  suspend fun getDarkMode(): Boolean =
+    context.coimaxPrefs.data.map { it[keyDarkMode] ?: false }.first()
+
+  suspend fun setDarkMode(enabled: Boolean) {
+    context.coimaxPrefs.edit { it[keyDarkMode] = enabled }
   }
 
   suspend fun getAdminCredential(): Pair<String, String>? {

@@ -50,22 +50,25 @@ import com.example.data.model.RequestStatus
 import com.example.data.repository.HistoryStatusHelper
 import com.example.ui.CoimaxFormat
 import com.example.ui.CoimaxUiState
+import com.example.ui.components.AnimatedPulseDot
 import com.example.ui.components.GlassCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.DangerSoft
-import com.example.ui.theme.DividerLight
+import com.example.ui.theme.DangerSoftDark
+import com.example.ui.theme.GoldLight
 import com.example.ui.theme.GoldSoftBg
+import com.example.ui.theme.GoldSoftDark
 import com.example.ui.theme.GoldTextDark
-import com.example.ui.theme.IceBlue
+import com.example.ui.theme.LocalCoimaxGlass
 import com.example.ui.theme.NavyMid
-import com.example.ui.theme.OceanBlue
 import com.example.ui.theme.SkyPrimary
+import com.example.ui.theme.SuccessBright
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.SuccessSoft
+import com.example.ui.theme.SuccessSoftDark
 import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.TextMuted
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +77,7 @@ fun HistoryScreen(
   onRefresh: () -> Unit,
   onBack: () -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
   val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
   val filters = listOf("All", "Deposits", "Withdraws", "Plans", "Income", "Trades")
   var selectedFilter by remember { mutableStateOf("All") }
@@ -114,12 +118,12 @@ fun HistoryScreen(
               modifier = Modifier.testTag("history_filter_${label.lowercase()}")
                 .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (selected) NavyMid else IceBlue)
+                .background(if (selected) NavyMid else glass.chipBg)
                 .clickable { selectedFilter = label }
                 .padding(horizontal = 14.dp, vertical = 8.dp),
               contentAlignment = Alignment.Center,
             ) {
-              Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) SurfaceWhite else OceanBlue)
+              Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) SurfaceWhite else glass.accentText)
             }
           }
         }
@@ -134,26 +138,26 @@ fun HistoryScreen(
               horizontalAlignment = Alignment.CenterHorizontally,
               verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Icon(Icons.Filled.History, contentDescription = null, tint = TextMuted, modifier = Modifier.size(36.dp))
-              Text("No $selectedFilter records yet", style = MaterialTheme.typography.titleSmall, color = TextMuted)
-              Text("Swipe down anytime to refresh your latest history.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+              Icon(Icons.Filled.History, contentDescription = null, tint = glass.mutedText, modifier = Modifier.size(36.dp))
+              Text("No $selectedFilter records yet", style = MaterialTheme.typography.titleSmall, color = glass.mutedText)
+              Text("Swipe down anytime to refresh your latest history.", style = MaterialTheme.typography.bodySmall, color = glass.mutedText)
             }
           } else {
             filtered.forEachIndexed { idx, entry ->
               val resolvedStatus = HistoryStatusHelper.resolve(entry.title, entry.status, entry.amount)
               val iconBg =
                 when (resolvedStatus) {
-                  RequestStatus.PENDING -> GoldSoftBg
-                  RequestStatus.REJECTED -> DangerSoft
-                  RequestStatus.APPROVED -> if (entry.amount >= 0) SuccessSoft else IceBlue
-                  null -> IceBlue
+                  RequestStatus.PENDING -> if (glass.isDark) GoldSoftDark else GoldSoftBg
+                  RequestStatus.REJECTED -> if (glass.isDark) DangerSoftDark else DangerSoft
+                  RequestStatus.APPROVED -> if (entry.amount >= 0) (if (glass.isDark) SuccessSoftDark else SuccessSoft) else glass.chipBg
+                  null -> glass.chipBg
                 }
               val iconTint =
                 when (resolvedStatus) {
-                  RequestStatus.PENDING -> GoldTextDark
+                  RequestStatus.PENDING -> if (glass.isDark) GoldLight else GoldTextDark
                   RequestStatus.REJECTED -> DangerRed
-                  RequestStatus.APPROVED -> if (entry.amount >= 0) SuccessGreen else OceanBlue
-                  null -> OceanBlue
+                  RequestStatus.APPROVED -> if (entry.amount >= 0) (if (glass.isDark) SuccessBright else SuccessGreen) else glass.accentText
+                  null -> glass.accentText
                 }
               val iconVec =
                 when {
@@ -178,15 +182,15 @@ fun HistoryScreen(
                     text = entry.title,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = when (resolvedStatus) {
-                      RequestStatus.PENDING -> GoldTextDark
+                      RequestStatus.PENDING -> if (glass.isDark) GoldLight else GoldTextDark
                       RequestStatus.REJECTED -> DangerRed
-                      else -> NavyMid
+                      else -> glass.titleText
                     },
                   )
                   if (entry.note.isNotBlank()) {
-                    Text(entry.note, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    Text(entry.note, style = MaterialTheme.typography.bodySmall, color = glass.mutedText)
                   }
-                  Text(CoimaxFormat.dateTime(entry.createdAtMs), style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                  Text(CoimaxFormat.dateTime(entry.createdAtMs), style = MaterialTheme.typography.labelSmall, color = glass.mutedText)
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                   if (entry.amount != 0.0) {
@@ -195,9 +199,9 @@ fun HistoryScreen(
                       text = "$prefix${CoimaxFormat.rupee(kotlin.math.abs(entry.amount))}",
                       style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                       color = when {
-                        resolvedStatus == RequestStatus.PENDING -> GoldTextDark
-                        resolvedStatus == RequestStatus.REJECTED -> TextMuted
-                        entry.amount > 0 -> SuccessGreen
+                        resolvedStatus == RequestStatus.PENDING -> if (glass.isDark) GoldLight else GoldTextDark
+                        resolvedStatus == RequestStatus.REJECTED -> glass.mutedText
+                        entry.amount > 0 -> if (glass.isDark) SuccessBright else SuccessGreen
                         else -> DangerRed
                       },
                     )
@@ -207,7 +211,7 @@ fun HistoryScreen(
                   }
                 }
               }
-              if (idx < filtered.lastIndex) HorizontalDivider(color = DividerLight)
+              if (idx < filtered.lastIndex) HorizontalDivider(color = glass.divider)
             }
           }
         }
@@ -243,6 +247,7 @@ fun NotificationsScreen(
         Spacer(Modifier.height(6.dp))
       }
       item {
+        val glass = LocalCoimaxGlass.current
         GlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp), cornerRadius = 22.dp) {
           if (state.notifications.isEmpty()) {
             Column(
@@ -250,8 +255,8 @@ fun NotificationsScreen(
               horizontalAlignment = Alignment.CenterHorizontally,
               verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Icon(Icons.Filled.NotificationsNone, contentDescription = null, tint = TextMuted, modifier = Modifier.size(36.dp))
-              Text("No notifications", style = MaterialTheme.typography.titleSmall, color = TextMuted)
+              Icon(Icons.Filled.NotificationsNone, contentDescription = null, tint = glass.mutedText, modifier = Modifier.size(36.dp))
+              Text("No notifications", style = MaterialTheme.typography.titleSmall, color = glass.mutedText)
             }
           } else {
             state.notifications.forEachIndexed { idx, item ->
@@ -261,16 +266,16 @@ fun NotificationsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
                 if (!item.isRead) {
-                  Box(modifier = Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(DangerRed))
+                  AnimatedPulseDot(color = DangerRed, size = 6.dp, modifier = Modifier.padding(top = 4.dp))
                 } else {
-                  Box(modifier = Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(SkyPrimary.copy(alpha = 0.25f)))
+                  Box(modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp).size(8.dp).clip(CircleShape).background(SkyPrimary.copy(alpha = 0.25f)))
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                  Text(item.message, style = MaterialTheme.typography.bodyLarge, color = NavyMid)
-                  Text(CoimaxFormat.dateTime(item.createdAtMs), style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                  Text(item.message, style = MaterialTheme.typography.bodyLarge, color = glass.titleText)
+                  Text(CoimaxFormat.dateTime(item.createdAtMs), style = MaterialTheme.typography.labelSmall, color = glass.mutedText)
                 }
               }
-              if (idx < state.notifications.lastIndex) HorizontalDivider(color = DividerLight)
+              if (idx < state.notifications.lastIndex) HorizontalDivider(color = glass.divider)
             }
           }
         }
@@ -304,9 +309,10 @@ fun TermsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun TermsBlock(heading: String, body: String) {
+  val glass = LocalCoimaxGlass.current
   Column(modifier = Modifier.padding(vertical = 6.dp)) {
-    Text(heading, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold), color = OceanBlue)
+    Text(heading, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold), color = glass.accentText)
     Spacer(Modifier.height(2.dp))
-    Text(body, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+    Text(body, style = MaterialTheme.typography.bodyMedium, color = glass.mutedText)
   }
 }

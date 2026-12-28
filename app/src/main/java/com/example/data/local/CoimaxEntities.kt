@@ -23,11 +23,17 @@ data class ConfigEntity(
   val popupTitle: String = "Welcome to Coimax!",
   val popupMessage: String = "Check out our brand-new VIP & High-Yield Invest plans today.",
   val popupImageUrl: String = "",
+  val popupImageRatio: String = "16:9",
   val popupSeconds: Int = 8,
   val popupExpiresAtMs: Long = 0L,
   val payoutMode: String = "auto",
   val payoutHourIst: Int = 0,
   val payoutMinuteIst: Int = 0,
+  val depositMode: String = "manual",
+  val withdrawMode: String = "manual",
+  val popupMode: String = "auto",
+  val notifyMode: String = "auto",
+  val webPortalUrl: String = "",
 )
 
 @Entity(tableName = "plans")

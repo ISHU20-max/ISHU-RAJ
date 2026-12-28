@@ -42,10 +42,16 @@ class SupabaseClient(
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .addInterceptor { chain ->
-          val userToken = sessionPrefs.accessToken
+          val req = chain.request()
+          val path = req.url.encodedPath
+          val isPublicAuth =
+            path.endsWith("/auth/v1/token") ||
+              path.endsWith("/auth/v1/signup") ||
+              path.endsWith("/auth/v1/recover") ||
+              path.endsWith("/auth/v1/verify")
+          val userToken = if (isPublicAuth) null else sessionPrefs.accessToken
           val builder =
-            chain
-              .request()
+            req
               .newBuilder()
               .header("apikey", supabaseAnonKey)
               .header("Content-Type", "application/json")

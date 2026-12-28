@@ -1,7 +1,7 @@
 package com.example.ui.screens.admin
 
+import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoMode
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,49 +26,92 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AppConfig
+import com.example.data.remote.ImageUploadResult
+import com.example.ui.components.AnimatedLiquidSwitch
+import com.example.ui.components.AnimatedPulseDot
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientButton
-import com.example.ui.theme.DividerLight
-import com.example.ui.theme.IceBlue
-import com.example.ui.theme.NavyMid
-import com.example.ui.theme.OceanBlue
+import com.example.ui.theme.LocalCoimaxGlass
+import com.example.ui.theme.SkyBright
+import com.example.ui.theme.SuccessBright
 import com.example.ui.theme.SuccessGreen
-import com.example.ui.theme.SurfaceWhite
-import com.example.ui.theme.TextMuted
 
 @Composable
 fun AdminPopupTab(
   config: AppConfig,
   isBusy: Boolean,
   onSave: (AppConfig) -> Unit,
+  onUploadImage: (Uri, String, String?, (Result<ImageUploadResult>) -> Unit) -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
   var enabled by remember(config.popupEnabled) { mutableStateOf(config.popupEnabled) }
+  var autoPopup by remember(config.popupMode) { mutableStateOf(config.popupMode != "manual") }
   var title by remember(config.popupTitle) { mutableStateOf(config.popupTitle) }
   var message by remember(config.popupMessage) { mutableStateOf(config.popupMessage) }
   var imageUrl by remember(config.popupImageUrl) { mutableStateOf(config.popupImageUrl) }
+  var imageRatio by remember(config.popupImageRatio) { mutableStateOf(config.popupImageRatio.ifBlank { "16:9" }) }
   var seconds by remember(config.popupSeconds) { mutableStateOf(config.popupSeconds.toString()) }
   var validDays by remember { mutableStateOf("7") }
 
   GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
-    Text("Home Screen Pop-up Banner", style = MaterialTheme.typography.titleMedium, color = NavyMid)
-    Text("Show an announcement popup on Home, auto-closed after your chosen seconds and active for your chosen days.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+    Text("Home Screen Pop-up Banner", style = MaterialTheme.typography.titleMedium, color = glass.titleText)
+    Text(
+      "Show an announcement popup on Home, auto-closed after your chosen seconds and active for your chosen days.",
+      style = MaterialTheme.typography.bodySmall,
+      color = glass.mutedText,
+    )
     Spacer(Modifier.height(8.dp))
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-      Text("Enable Pop-up", style = MaterialTheme.typography.titleSmall, color = NavyMid)
-      Switch(checked = enabled, onCheckedChange = { enabled = it })
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text("Enable Pop-up", style = MaterialTheme.typography.titleSmall, color = glass.titleText)
+        Text(if (enabled) "Visible on Home" else "Hidden from users", style = MaterialTheme.typography.labelSmall, color = glass.mutedText)
+      }
+      AnimatedLiquidSwitch(
+        checked = enabled,
+        onCheckedChange = { enabled = it },
+        activeColor = SuccessGreen,
+        testTag = "admin_popup_enable_switch",
+      )
     }
+    Spacer(Modifier.height(4.dp))
+    AutoManualToggleRow(
+      title = "Pop-up Delivery Mode",
+      subtitle = if (autoPopup) "Auto-shows once when user opens Home" else "Manual (only on demand)",
+      isAuto = autoPopup,
+      onChange = { autoPopup = it },
+      testTag = "admin_popup_mode_switch",
+    )
+    Spacer(Modifier.height(6.dp))
     AdminInput(title, { title = it }, "Pop-up Title")
     AdminInput(message, { message = it }, "Pop-up Message", singleLine = false)
-    AdminInput(imageUrl, { imageUrl = it.trim() }, "Optional Banner Image URL (https://...)")
+    Spacer(Modifier.height(4.dp))
+    AdminImageUrlAndUploadField(
+      label = "Pop-up Banner Image (Optional)",
+      imageUrl = imageUrl,
+      onImageUrlChange = { imageUrl = it },
+      ratios = ImageRatioSpecs.POPUP_BANNER,
+      categoryPrefix = "popup",
+      onUploadImage = onUploadImage,
+      testTagPrefix = "admin_popup_image",
+      initialRatio = imageRatio,
+      onRatioChange = { imageRatio = it },
+    )
+    Spacer(Modifier.height(4.dp))
     AdminInput(seconds, { seconds = it.filter { c -> c.isDigit() } }, "Display Duration (seconds, 2–120)", KeyboardType.Number)
     AdminInput(validDays, { validDays = it.filter { c -> c.isDigit() } }, "Active For How Many Days (0 = unlimited)", KeyboardType.Number)
     Spacer(Modifier.height(8.dp))
     GradientButton(
       text = if (isBusy) "Saving..." else "Save Pop-up Settings",
       isSuccess = true,
+      isLoading = isBusy,
       enabled = !isBusy,
       onClick = {
         val days = validDays.toIntOrNull() ?: 0
@@ -74,9 +119,11 @@ fun AdminPopupTab(
         onSave(
           config.copy(
             popupEnabled = enabled,
+            popupMode = if (autoPopup) "auto" else "manual",
             popupTitle = title.trim().ifBlank { "Announcement" },
             popupMessage = message.trim(),
             popupImageUrl = imageUrl.trim(),
+            popupImageRatio = imageRatio,
             popupSeconds = (seconds.toIntOrNull() ?: 8).coerceIn(2, 120),
             popupExpiresAtMs = expiresMs,
           )
@@ -92,24 +139,35 @@ fun AdminNotifyTab(
   isBusy: Boolean,
   onBroadcast: (String) -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
   var msg by remember { mutableStateOf("") }
 
-  GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
-    Text("Send Today's Notification", style = MaterialTheme.typography.titleMedium, color = NavyMid)
-    Text("Broadcast an alert to every user. Unread counts automatically appear in the red badge on the Home bell icon.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
-    Spacer(Modifier.height(10.dp))
-    AdminInput(msg, { msg = it }, "Notification Message", singleLine = false)
-    Spacer(Modifier.height(10.dp))
-    GradientButton(
-      text = if (isBusy) "Sending..." else "Send Notification to All Users",
-      isSuccess = true,
-      enabled = !isBusy && msg.trim().length >= 3,
-      onClick = {
-        onBroadcast(msg.trim())
-        msg = ""
-      },
-      testTag = "admin_broadcast_notify_button",
-    )
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Very top of Notify section: Supported Image Ratio Guide (default ratio first)
+    ImageRatioGuideCard()
+
+    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+      Text("Send Today's Notification", style = MaterialTheme.typography.titleMedium, color = glass.titleText)
+      Text(
+        "Broadcast an alert to every user. Unread counts automatically appear in the red badge on the Home bell icon.",
+        style = MaterialTheme.typography.bodySmall,
+        color = glass.mutedText,
+      )
+      Spacer(Modifier.height(10.dp))
+      AdminInput(msg, { msg = it }, "Notification Message", singleLine = false)
+      Spacer(Modifier.height(10.dp))
+      GradientButton(
+        text = if (isBusy) "Sending..." else "Send Notification to All Users",
+        isSuccess = true,
+        isLoading = isBusy,
+        enabled = !isBusy && msg.trim().length >= 3,
+        onClick = {
+          onBroadcast(msg.trim())
+          msg = ""
+        },
+        testTag = "admin_broadcast_notify_button",
+      )
+    }
   }
 }
 
@@ -119,48 +177,121 @@ fun AdminFullConfigTab(
   isBusy: Boolean,
   onSave: (AppConfig) -> Unit,
   onCreditDueNow: () -> Unit,
+  onUploadImage: (Uri, String, String?, (Result<ImageUploadResult>) -> Unit) -> Unit,
 ) {
+  val glass = LocalCoimaxGlass.current
   var appName by remember(config.appName) { mutableStateOf(config.appName) }
   var appLogoUrl by remember(config.appLogoUrl) { mutableStateOf(config.appLogoUrl) }
+  var webPortalUrl by remember(config.webPortalUrl) { mutableStateOf(config.webPortalUrl) }
   var upi by remember(config.upiId) { mutableStateOf(config.upiId) }
   var price by remember(config.tradePrice) { mutableStateOf(config.tradePrice.toString()) }
-  var tradeMode by remember(config.tradeMode) { mutableStateOf(config.tradeMode) }
   var refBonus by remember(config.refBonus) { mutableStateOf(config.refBonus.toInt().toString()) }
   var minDep by remember(config.minDep) { mutableStateOf(config.minDep.toInt().toString()) }
   var maxDep by remember(config.maxDep) { mutableStateOf(config.maxDep.toInt().toString()) }
   var minWit by remember(config.minWit) { mutableStateOf(config.minWit.toInt().toString()) }
   var maxWit by remember(config.maxWit) { mutableStateOf(config.maxWit.toInt().toString()) }
   var support by remember(config.supportTg) { mutableStateOf(config.supportTg) }
-  var payoutMode by remember(config.payoutMode) { mutableStateOf(config.payoutMode) }
   var payoutHour by remember(config.payoutHourIst) { mutableStateOf(config.payoutHourIst.toString()) }
   var payoutMinute by remember(config.payoutMinuteIst) { mutableStateOf(config.payoutMinuteIst.toString()) }
 
-  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  // 6 Independent per-feature Auto / Manual toggles
+  var payoutAuto by remember(config.payoutMode) { mutableStateOf(config.payoutMode != "manual") }
+  var depositAuto by remember(config.depositMode) { mutableStateOf(config.depositMode == "auto") }
+  var withdrawAuto by remember(config.withdrawMode) { mutableStateOf(config.withdrawMode == "auto") }
+  var tradeAuto by remember(config.tradeMode) { mutableStateOf(config.tradeMode != "manual") }
+  var popupAuto by remember(config.popupMode) { mutableStateOf(config.popupMode != "manual") }
+  var notifyAuto by remember(config.notifyMode) { mutableStateOf(config.notifyMode != "manual") }
+
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Dedicated Per-Feature Auto / Manual Controls Card
     GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
-      Text("App Branding & Customization", style = MaterialTheme.typography.titleMedium, color = NavyMid)
-      Text("In-app header name & logo update live immediately for all users.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        AnimatedPulseDot(color = SuccessBright, size = 7.dp)
+        Text("Auto / Manual Controls", style = MaterialTheme.typography.titleMedium, color = glass.titleText)
+      }
+      Text(
+        "Switch each module independently between Auto and Manual without affecting other modules.",
+        style = MaterialTheme.typography.bodySmall,
+        color = glass.mutedText,
+      )
+      Spacer(Modifier.height(10.dp))
+
+      AutoManualToggleRow(
+        title = "Plan Income Payout",
+        subtitle = if (payoutAuto) "Automatic on schedule" else "Manual credit trigger",
+        isAuto = payoutAuto,
+        onChange = { payoutAuto = it },
+        testTag = "toggle_payout_mode",
+      )
+      HorizontalDivider(color = glass.divider, modifier = Modifier.padding(vertical = 6.dp))
+      AutoManualToggleRow(
+        title = "Deposit Approval",
+        subtitle = if (depositAuto) "Auto-approve instantly (preview)" else "Manual admin review",
+        isAuto = depositAuto,
+        onChange = { depositAuto = it },
+        testTag = "toggle_deposit_mode",
+      )
+      HorizontalDivider(color = glass.divider, modifier = Modifier.padding(vertical = 6.dp))
+      AutoManualToggleRow(
+        title = "Withdrawal Approval",
+        subtitle = if (withdrawAuto) "Auto-mark paid (preview)" else "Manual admin payout",
+        isAuto = withdrawAuto,
+        onChange = { withdrawAuto = it },
+        testTag = "toggle_withdraw_mode",
+      )
+      HorizontalDivider(color = glass.divider, modifier = Modifier.padding(vertical = 6.dp))
+      AutoManualToggleRow(
+        title = "Market Feed Mode",
+        subtitle = if (tradeAuto) "Auto live market ticks (hidden from users)" else "Manual fixed rate (hidden from users)",
+        isAuto = tradeAuto,
+        onChange = { tradeAuto = it },
+        testTag = "toggle_trade_mode",
+      )
+      HorizontalDivider(color = glass.divider, modifier = Modifier.padding(vertical = 6.dp))
+      AutoManualToggleRow(
+        title = "Home Pop-up Banner",
+        subtitle = if (popupAuto) "Auto-open on Home launch" else "Manual / paused",
+        isAuto = popupAuto,
+        onChange = { popupAuto = it },
+        testTag = "toggle_popup_mode",
+      )
+      HorizontalDivider(color = glass.divider, modifier = Modifier.padding(vertical = 6.dp))
+      AutoManualToggleRow(
+        title = "System Notifications",
+        subtitle = if (notifyAuto) "Auto-send event alerts" else "Manual admin broadcasts only",
+        isAuto = notifyAuto,
+        onChange = { notifyAuto = it },
+        testTag = "toggle_notify_mode",
+      )
+    }
+
+    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+      Text("App Branding & Referral Web Portal", style = MaterialTheme.typography.titleMedium, color = glass.titleText)
+      Text(
+        "Name, logo, and referral website link update live immediately for all users.",
+        style = MaterialTheme.typography.bodySmall,
+        color = glass.mutedText,
+      )
       Spacer(Modifier.height(6.dp))
       AdminInput(appName, { appName = it }, "In-App Name")
-      AdminInput(appLogoUrl, { appLogoUrl = it.trim() }, "In-App Logo URL (blank = default)")
+      Spacer(Modifier.height(4.dp))
+      AdminImageUrlAndUploadField(
+        label = "App Logo (blank = default)",
+        imageUrl = appLogoUrl,
+        onImageUrlChange = { appLogoUrl = it },
+        ratios = ImageRatioSpecs.APP_LOGO,
+        categoryPrefix = "logo",
+        onUploadImage = onUploadImage,
+        testTagPrefix = "admin_logo_image",
+      )
+      Spacer(Modifier.height(4.dp))
+      AdminInput(webPortalUrl, { webPortalUrl = it.trim() }, "Referral Website URL (e.g. https://your-site.netlify.app)")
       AdminInput(upi, { upi = it.trim() }, "Deposit UPI ID")
       AdminInput(support, { support = it.trim() }, "Support Telegram URL")
-      Spacer(Modifier.height(6.dp))
-      Text("Trade Mode", style = MaterialTheme.typography.labelLarge, color = NavyMid)
-      Spacer(Modifier.height(4.dp))
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("auto" to "Auto Live", "manual" to "Manual Fixed").forEach { (key, label) ->
-          val sel = tradeMode == key
-          Box(
-            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().clip(RoundedCornerShape(10.dp))
-              .background(if (sel) SuccessGreen else IceBlue).clickable { tradeMode = key }.padding(vertical = 8.dp),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = if (sel) SurfaceWhite else OceanBlue)
-          }
-        }
-      }
-      Spacer(Modifier.height(4.dp))
-      AdminInput(price, { price = it }, "Base / Manual Trade Price (₹)", KeyboardType.Decimal)
+      AdminInput(price, { price = it }, "Base / Manual Market Rate (₹)", KeyboardType.Decimal)
       AdminInput(refBonus, { refBonus = it.filter { c -> c.isDigit() } }, "Referral Bonus (₹)", KeyboardType.Number)
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.weight(1f)) { AdminInput(minDep, { minDep = it.filter { c -> c.isDigit() } }, "Min Dep (₹)", KeyboardType.Number) }
@@ -171,21 +302,8 @@ fun AdminFullConfigTab(
         Box(Modifier.weight(1f)) { AdminInput(maxWit, { maxWit = it.filter { c -> c.isDigit() } }, "Max Wit (₹)", KeyboardType.Number) }
       }
 
-      HorizontalDivider(color = DividerLight, modifier = Modifier.padding(vertical = 8.dp))
-      Text("Plan Income Payout Timing", style = MaterialTheme.typography.labelLarge, color = NavyMid)
-      Spacer(Modifier.height(4.dp))
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("auto" to "Automatic", "manual" to "Manual Trigger").forEach { (key, label) ->
-          val sel = payoutMode == key
-          Box(
-            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().clip(RoundedCornerShape(10.dp))
-              .background(if (sel) NavyMid else IceBlue).clickable { payoutMode = key }.padding(vertical = 8.dp),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = if (sel) SurfaceWhite else OceanBlue)
-          }
-        }
-      }
+      HorizontalDivider(color = glass.divider, modifier = Modifier.padding(vertical = 8.dp))
+      Text("Scheduled Payout Time (24h)", style = MaterialTheme.typography.labelLarge, color = glass.titleText)
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.weight(1f)) { AdminInput(payoutHour, { payoutHour = it.filter { c -> c.isDigit() }.take(2) }, "Hour (0–23)", KeyboardType.Number) }
         Box(Modifier.weight(1f)) { AdminInput(payoutMinute, { payoutMinute = it.filter { c -> c.isDigit() }.take(2) }, "Minute (0–59)", KeyboardType.Number) }
@@ -194,24 +312,30 @@ fun AdminFullConfigTab(
       GradientButton(
         text = if (isBusy) "Saving..." else "Save All App Settings",
         isSuccess = true,
+        isLoading = isBusy,
         enabled = !isBusy,
         onClick = {
           onSave(
             config.copy(
               appName = appName.trim().ifBlank { "Coimax" },
               appLogoUrl = appLogoUrl.trim(),
+              webPortalUrl = webPortalUrl.trim(),
               upiId = upi.trim(),
               tradePrice = price.toDoubleOrNull() ?: config.tradePrice,
-              tradeMode = tradeMode,
+              tradeMode = if (tradeAuto) "auto" else "manual",
               refBonus = refBonus.toDoubleOrNull() ?: config.refBonus,
               minDep = minDep.toDoubleOrNull() ?: config.minDep,
               maxDep = maxDep.toDoubleOrNull() ?: config.maxDep,
               minWit = minWit.toDoubleOrNull() ?: config.minWit,
               maxWit = maxWit.toDoubleOrNull() ?: config.maxWit,
               supportTg = support.trim(),
-              payoutMode = payoutMode,
+              payoutMode = if (payoutAuto) "auto" else "manual",
               payoutHourIst = (payoutHour.toIntOrNull() ?: 0).coerceIn(0, 23),
               payoutMinuteIst = (payoutMinute.toIntOrNull() ?: 0).coerceIn(0, 59),
+              depositMode = if (depositAuto) "auto" else "manual",
+              withdrawMode = if (withdrawAuto) "auto" else "manual",
+              popupMode = if (popupAuto) "auto" else "manual",
+              notifyMode = if (notifyAuto) "auto" else "manual",
             )
           )
         },
@@ -224,6 +348,65 @@ fun AdminFullConfigTab(
         enabled = !isBusy,
         onClick = onCreditDueNow,
         testTag = "admin_credit_due_button",
+      )
+    }
+  }
+}
+
+@Composable
+private fun AutoManualToggleRow(
+  title: String,
+  subtitle: String,
+  isAuto: Boolean,
+  onChange: (Boolean) -> Unit,
+  testTag: String,
+) {
+  val glass = LocalCoimaxGlass.current
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = glass.titleText)
+        Box(
+          modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isAuto) SuccessGreen.copy(alpha = 0.16f) else glass.chipBg)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        ) {
+          Text(
+            text = if (isAuto) "AUTO" else "MANUAL",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+            color = if (isAuto) SuccessGreen else glass.accentText,
+          )
+        }
+      }
+      Text(subtitle, style = MaterialTheme.typography.labelSmall, color = glass.mutedText)
+    }
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      Text(
+        text = "Manual",
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (!isAuto) FontWeight.ExtraBold else FontWeight.Normal),
+        color = if (!isAuto) glass.accentText else glass.mutedText,
+      )
+      AnimatedLiquidSwitch(
+        checked = isAuto,
+        onCheckedChange = onChange,
+        activeColor = SuccessGreen,
+        inactiveColor = SkyBright.copy(alpha = if (glass.isDark) 0.35f else 0.45f),
+        checkedIcon = Icons.Filled.AutoMode,
+        uncheckedIcon = Icons.Filled.TouchApp,
+        testTag = testTag,
+      )
+      Text(
+        text = "Auto",
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (isAuto) FontWeight.ExtraBold else FontWeight.Normal),
+        color = if (isAuto) SuccessGreen else glass.mutedText,
       )
     }
   }
