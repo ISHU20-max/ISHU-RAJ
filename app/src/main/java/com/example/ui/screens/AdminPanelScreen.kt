@@ -74,6 +74,7 @@ import com.example.ui.screens.admin.AdminFullConfigTab
 import com.example.ui.screens.admin.AdminNotifyTab
 import com.example.ui.screens.admin.AdminPlansContent
 import com.example.ui.screens.admin.AdminPopupTab
+import com.example.ui.screens.admin.AdminUiStudioTab
 import com.example.ui.screens.admin.AdminUsersContent
 import com.example.ui.theme.DangerRed
 import com.example.ui.theme.LocalCoimaxGlass
@@ -100,6 +101,7 @@ fun AdminPanelScreen(
   onCreditDueIncomeNow: () -> Unit,
   onUpdateConfig: (AppConfig) -> Unit,
   onUploadImage: (Uri, String, String?, (Result<ImageUploadResult>) -> Unit) -> Unit,
+  onToggleDarkMode: (() -> Unit)? = null,
 ) {
   val glass = LocalCoimaxGlass.current
   val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -143,7 +145,7 @@ fun AdminPanelScreen(
       ) {
         GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) {
           Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Lock, contentDescription = null, tint = SkyPrimary, modifier = Modifier.size(42.dp))
+            Icon(Icons.Filled.Lock, contentDescription = null, tint = glass.accentPrimary, modifier = Modifier.size(42.dp))
             Spacer(Modifier.height(10.dp))
             Text(
               text = when {
@@ -178,7 +180,7 @@ fun AdminPanelScreen(
                   unfocusedContainerColor = glass.inputBg,
                   focusedContainerColor = glass.inputBg,
                   unfocusedBorderColor = glass.border,
-                  focusedBorderColor = SkyPrimary,
+                  focusedBorderColor = glass.accentPrimary,
                   focusedTextColor = glass.titleText,
                   unfocusedTextColor = glass.titleText,
                 ),
@@ -208,7 +210,7 @@ fun AdminPanelScreen(
       return@Column
     }
 
-    val tabs = listOf("Overview", "Users", "Deposits", "Withdraws", "Plans", "Pop-up", "Notify", "Config")
+    val tabs = listOf("Overview", "Users", "Deposits", "Withdraws", "Plans", "Pop-up", "Notify", "Config", "UI Studio")
     Row(
       modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -219,7 +221,7 @@ fun AdminPanelScreen(
           modifier = Modifier.testTag("admin_tab_${label.lowercase()}")
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) Brush.linearGradient(listOf(SkyPrimary, NavyMid)) else Brush.linearGradient(listOf(glass.chipBg, glass.chipBg)))
+            .background(if (selected) Brush.linearGradient(listOf(glass.accentBright, glass.accentDeep)) else Brush.linearGradient(listOf(glass.chipBg, glass.chipBg)))
             .clickable { selectedTab = idx }
             .padding(horizontal = 14.dp, vertical = 10.dp),
           contentAlignment = Alignment.Center,
@@ -333,6 +335,7 @@ fun AdminPanelScreen(
           5 -> item { AdminPopupTab(state.config, state.isBusy, onUpdateConfig, onUploadImage) }
           6 -> item { AdminNotifyTab(state.isBusy, onBroadcastNotification) }
           7 -> item { AdminFullConfigTab(state.config, state.isBusy, onUpdateConfig, onCreditDueIncomeNow, onUploadImage) }
+          8 -> item { AdminUiStudioTab(state.config, state.darkMode, state.isBusy, onToggleDarkMode, onUpdateConfig) }
         }
         item { Spacer(Modifier.height(96.dp)) }
       }

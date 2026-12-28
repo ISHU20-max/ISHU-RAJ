@@ -54,6 +54,8 @@ fun AdminPopupTab(
   var message by remember(config.popupMessage) { mutableStateOf(config.popupMessage) }
   var imageUrl by remember(config.popupImageUrl) { mutableStateOf(config.popupImageUrl) }
   var imageRatio by remember(config.popupImageRatio) { mutableStateOf(config.popupImageRatio.ifBlank { "16:9" }) }
+  var linkUrl by remember(config.popupLinkUrl) { mutableStateOf(config.popupLinkUrl) }
+  var linkLabel by remember(config.popupLinkLabel) { mutableStateOf(config.popupLinkLabel) }
   var seconds by remember(config.popupSeconds) { mutableStateOf(config.popupSeconds.toString()) }
   var validDays by remember { mutableStateOf("7") }
 
@@ -105,6 +107,17 @@ fun AdminPopupTab(
       onRatioChange = { imageRatio = it },
     )
     Spacer(Modifier.height(4.dp))
+    AdminInput(
+      value = linkUrl,
+      onValueChange = { linkUrl = it.trim() },
+      label = "Sponsor / Update Link URL (Optional, https://...)",
+      keyboardType = KeyboardType.Uri,
+    )
+    AdminInput(
+      value = linkLabel,
+      onValueChange = { linkLabel = it },
+      label = "Link Button Text (e.g. Join Update, Visit Sponsor)",
+    )
     AdminInput(seconds, { seconds = it.filter { c -> c.isDigit() } }, "Display Duration (seconds, 2–120)", KeyboardType.Number)
     AdminInput(validDays, { validDays = it.filter { c -> c.isDigit() } }, "Active For How Many Days (0 = unlimited)", KeyboardType.Number)
     Spacer(Modifier.height(8.dp))
@@ -124,6 +137,8 @@ fun AdminPopupTab(
             popupMessage = message.trim(),
             popupImageUrl = imageUrl.trim(),
             popupImageRatio = imageRatio,
+            popupLinkUrl = linkUrl.trim(),
+            popupLinkLabel = linkLabel.trim(),
             popupSeconds = (seconds.toIntOrNull() ?: 8).coerceIn(2, 120),
             popupExpiresAtMs = expiresMs,
           )
@@ -398,7 +413,7 @@ private fun AutoManualToggleRow(
         checked = isAuto,
         onCheckedChange = onChange,
         activeColor = SuccessGreen,
-        inactiveColor = SkyBright.copy(alpha = if (glass.isDark) 0.35f else 0.45f),
+        inactiveColor = glass.accentBright.copy(alpha = if (glass.isDark) 0.35f else 0.45f),
         checkedIcon = Icons.Filled.AutoMode,
         uncheckedIcon = Icons.Filled.TouchApp,
         testTag = testTag,

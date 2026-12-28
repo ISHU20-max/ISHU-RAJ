@@ -135,7 +135,7 @@ fun LiquidGlassBackground(
       drawCircle(
         brush =
           Brush.radialGradient(
-            colors = listOf(LiquidOrbAqua.copy(alpha = (if (glass.isDark) 0.24f else 0.32f) * a), LiquidOrbAqua.copy(alpha = 0f)),
+            colors = listOf(glass.accentBright.copy(alpha = (if (glass.isDark) 0.24f else 0.30f) * a), glass.accentBright.copy(alpha = 0f)),
             center = Offset(size.width * 0.90f, size.height * 0.14f),
             radius = size.width * 0.62f,
           ),
@@ -145,7 +145,7 @@ fun LiquidGlassBackground(
       drawCircle(
         brush =
           Brush.radialGradient(
-            colors = listOf(LiquidOrbMist.copy(alpha = (if (glass.isDark) 0.16f else 0.24f) * a), LiquidOrbMist.copy(alpha = 0f)),
+            colors = listOf(glass.accentGlow.copy(alpha = (if (glass.isDark) 0.16f else 0.24f) * a), glass.accentGlow.copy(alpha = 0f)),
             center = Offset(size.width * 0.10f, size.height * 0.46f),
             radius = size.width * 0.56f,
           ),
@@ -156,7 +156,7 @@ fun LiquidGlassBackground(
         brush =
           Brush.radialGradient(
             colors = listOf(
-              (if (glass.isDark) Color(0xFF374151) else LiquidOrbSky).copy(alpha = (if (glass.isDark) 0.48f else 0.10f) * a),
+              glass.headerEnd.copy(alpha = (if (glass.isDark) 0.42f else 0.12f) * a),
               Color.Transparent,
             ),
             center = Offset(size.width * 0.82f, size.height * 0.84f),
@@ -179,8 +179,8 @@ fun CoimaxLogo(size: Dp = 48.dp, modifier: Modifier = Modifier, logoUrl: String 
       modifier = modifier
         .size(size)
         .clip(CircleShape)
-        .background(if (glass.isDark) Color(0xFF1F2937) else SurfaceWhite)
-        .border(1.5.dp, if (glass.isDark) SkyBright.copy(alpha = 0.55f) else SurfaceWhite.copy(alpha = 0.85f), CircleShape),
+        .background(if (glass.isDark) glass.chipBg else SurfaceWhite)
+        .border(1.5.dp, if (glass.isDark) glass.accentBright.copy(alpha = 0.55f) else SurfaceWhite.copy(alpha = 0.85f), CircleShape),
       contentAlignment = Alignment.Center,
     ) {
       AsyncImage(
@@ -200,7 +200,7 @@ fun CoimaxLogo(size: Dp = 48.dp, modifier: Modifier = Modifier, logoUrl: String 
     val r = w * 0.47f
 
     drawCircle(
-      brush = Brush.linearGradient(listOf(CyanGlow, SkyPrimary)),
+      brush = Brush.linearGradient(listOf(glass.accentGlow, glass.accentPrimary)),
       radius = r,
       center = Offset(cx, cy),
     )
@@ -239,37 +239,136 @@ fun GlassCard(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val glass = LocalCoimaxGlass.current
-  val shape = RoundedCornerShape(cornerRadius)
+  val surface = glass.uiSurfaceStyle
+  val isClay = surface == com.example.ui.theme.UiStyleCatalog.SURFACE_CLAYMORPHISM
+  val isNeo = surface == com.example.ui.theme.UiStyleCatalog.SURFACE_NEOMORPHISM
+  val isMin = surface == com.example.ui.theme.UiStyleCatalog.SURFACE_MINIMALISM
+  val isGlassMorph = surface == com.example.ui.theme.UiStyleCatalog.SURFACE_GLASSMORPHISM
+  val isLiquid = !isClay && !isNeo && !isMin && !isGlassMorph
+
+  val effectiveRadius = when {
+    isClay -> (cornerRadius + 6.dp).coerceAtMost(32.dp)
+    isMin -> (cornerRadius - 6.dp).coerceAtLeast(10.dp)
+    else -> cornerRadius
+  }
+  val shape = RoundedCornerShape(effectiveRadius)
+
+  val bgBrush = when {
+    isMin -> Brush.verticalGradient(
+      if (glass.isDark) listOf(Color(0xFF12161E), Color(0xFF12161E))
+      else listOf(SurfaceWhite, SurfaceWhite)
+    )
+    isNeo -> Brush.linearGradient(
+      if (glass.isDark) listOf(Color(0xFF202632), Color(0xFF171B24))
+      else listOf(Color(0xFFF1F5FA), Color(0xFFE3E9F2)),
+      start = Offset(0f, 0f),
+      end = Offset(700f, 900f),
+    )
+    isClay -> Brush.linearGradient(
+      if (glass.isDark) listOf(
+        androidx.compose.ui.graphics.lerp(Color(0xFF232C3C), glass.accentDeep, 0.35f),
+        androidx.compose.ui.graphics.lerp(Color(0xFF171D29), glass.accentDeep, 0.28f),
+      ) else listOf(
+        SurfaceWhite,
+        androidx.compose.ui.graphics.lerp(SurfaceWhite, glass.chipBg, 0.72f),
+      ),
+      start = Offset(0f, 0f),
+      end = Offset(600f, 800f),
+    )
+    isGlassMorph -> Brush.linearGradient(
+      colors = listOf(
+        glass.glassTop.copy(alpha = if (glass.isDark) 0.56f else 0.72f),
+        glass.glassBottom.copy(alpha = if (glass.isDark) 0.42f else 0.58f),
+      ),
+      start = Offset(0f, 0f),
+      end = Offset(600f, 900f),
+    )
+    else -> Brush.linearGradient(
+      colors = listOf(glass.glassTop, glass.glassBottom),
+      start = Offset(0f, 0f),
+      end = Offset(600f, 900f),
+    )
+  }
+
+  val borderBrush = when {
+    isMin -> Brush.verticalGradient(listOf(glass.divider, glass.divider))
+    isNeo -> Brush.linearGradient(
+      if (glass.isDark) listOf(Color.White.copy(alpha = 0.12f), Color.Black.copy(alpha = 0.48f))
+      else listOf(SurfaceWhite, Color(0xFFCBD5E1).copy(alpha = 0.65f))
+    )
+    isClay -> Brush.verticalGradient(
+      if (glass.isDark) listOf(Color.White.copy(alpha = 0.22f), glass.accentDeep.copy(alpha = 0.55f))
+      else listOf(SurfaceWhite, glass.accentPrimary.copy(alpha = 0.16f))
+    )
+    isGlassMorph -> Brush.linearGradient(
+      listOf(Color.White.copy(alpha = if (glass.isDark) 0.34f else 0.90f), glass.accentBright.copy(alpha = 0.22f))
+    )
+    else -> Brush.linearGradient(listOf(glass.glassBorderTop, glass.glassBorderBottom))
+  }
+
+  val elev = when {
+    isMin -> 0.dp
+    isClay -> if (glass.isDark) 18.dp else 20.dp
+    isNeo -> if (glass.isDark) 10.dp else 12.dp
+    isGlassMorph -> if (glass.isDark) 8.dp else 10.dp
+    else -> if (glass.isDark) 12.dp else 16.dp
+  }
+
   Box(
     modifier =
       modifier
         .shadow(
-          elevation = if (glass.isDark) 10.dp else 14.dp,
+          elevation = elev,
           shape = shape,
-          ambientColor = if (glass.isDark) CyanGlow.copy(alpha = 0.08f) else SkyPrimary.copy(alpha = 0.14f),
-          spotColor = NavyDeep.copy(alpha = if (glass.isDark) 0.45f else 0.14f),
+          ambientColor = when {
+            isClay -> glass.accentPrimary.copy(alpha = if (glass.isDark) 0.32f else 0.24f)
+            isNeo -> if (glass.isDark) Color.Black.copy(alpha = 0.65f) else Color(0xFF94A3B8).copy(alpha = 0.32f)
+            else -> if (glass.isDark) glass.accentGlow.copy(alpha = 0.16f) else glass.accentPrimary.copy(alpha = 0.16f)
+          },
+          spotColor = when {
+            isClay -> glass.accentDeep.copy(alpha = if (glass.isDark) 0.65f else 0.28f)
+            isNeo -> if (glass.isDark) Color.Black.copy(alpha = 0.72f) else Color(0xFF64748B).copy(alpha = 0.30f)
+            else -> glass.accentDeep.copy(alpha = if (glass.isDark) 0.48f else 0.16f)
+          },
         )
         .clip(shape)
-        .background(
-          Brush.linearGradient(
-            colors = listOf(glass.glassTop, glass.glassBottom),
-            start = Offset(0f, 0f),
-            end = Offset(600f, 900f),
-          )
-        )
+        .background(bgBrush)
         .border(
-          width = 1.2.dp,
-          brush = Brush.linearGradient(listOf(glass.glassBorderTop, glass.glassBorderBottom)),
+          width = when {
+            isClay -> 2.dp
+            isNeo -> 1.6.dp
+            isMin -> 1.dp
+            else -> 1.25.dp
+          },
+          brush = borderBrush,
           shape = shape,
         ),
   ) {
-    // Subtle specular top-edge sheen
-    Box(
-      modifier =
-        Modifier.fillMaxWidth()
-          .height(28.dp)
-          .background(Brush.verticalGradient(listOf(glass.glassSheen, Color.Transparent))),
-    )
+    if (isLiquid || isGlassMorph || isClay) {
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .height(if (isClay) 36.dp else 30.dp)
+            .background(
+              Brush.verticalGradient(
+                listOf(
+                  if (isClay) SurfaceWhite.copy(alpha = if (glass.isDark) 0.14f else 0.78f)
+                  else glass.glassSheen,
+                  Color.Transparent,
+                )
+              )
+            ),
+      )
+    }
+    if (isLiquid) {
+      Box(
+        modifier = Modifier
+          .align(Alignment.BottomCenter)
+          .fillMaxWidth()
+          .height(14.dp)
+          .background(Brush.verticalGradient(listOf(Color.Transparent, glass.accentGlow.copy(alpha = if (glass.isDark) 0.08f else 0.10f)))),
+      )
+    }
     Column(modifier = Modifier.padding(16.dp), content = content)
   }
 }
@@ -284,17 +383,69 @@ fun GradientButton(
   isGold: Boolean = false,
   isDanger: Boolean = false,
   isSuccess: Boolean = false,
+  isBuyButton: Boolean = false,
   testTag: String? = null,
 ) {
+  val glass = LocalCoimaxGlass.current
+  val btnStyle = glass.buttonStyle
+  val isClay = btnStyle == com.example.ui.theme.UiStyleCatalog.BUTTON_CLAY_3D
+  val isNeonRim = btnStyle == com.example.ui.theme.UiStyleCatalog.BUTTON_NEON_RIM
+  val isNeumorph = btnStyle == com.example.ui.theme.UiStyleCatalog.BUTTON_NEUMORPH
+  val isFlat = btnStyle == com.example.ui.theme.UiStyleCatalog.BUTTON_MINIMAL_FLAT
+
   val colors =
     when {
       !enabled && !isLoading -> listOf(TextMuted.copy(alpha = 0.4f), TextMuted.copy(alpha = 0.4f))
+      isBuyButton -> listOf(glass.buyBtnStart, glass.buyBtnEnd)
       isGold -> listOf(GoldAccent, GoldDeep)
       isDanger -> listOf(DangerBright, Color(0xFFB91C1C))
       isSuccess -> listOf(SuccessBright, SuccessGreen)
-      else -> listOf(SkyBright, SkyPrimary, NavyDeep)
+      else -> listOf(glass.accentBright, glass.accentPrimary, glass.accentDeep)
     }
-  val shape = RoundedCornerShape(16.dp)
+  val primaryTone = colors.first()
+  val active = enabled || isLoading
+  val bgBrush = when {
+    !active -> Brush.linearGradient(colors)
+    isNeonRim -> Brush.verticalGradient(listOf(Color(0xE8131A26), Color(0xF00B0F17)))
+    isFlat -> Brush.linearGradient(listOf(colors.last(), colors.last()))
+    isNeumorph -> Brush.linearGradient(
+      if (glass.isDark) listOf(Color(0xFF252D3B), Color(0xFF1A202B))
+      else listOf(Color(0xFFF3F6FB), Color(0xFFE1E8F2))
+    )
+    else -> Brush.linearGradient(colors)
+  }
+  val textColor =
+    when {
+      !active -> SurfaceWhite
+      isNeonRim -> if (isBuyButton) glass.buyBtnStart else primaryTone
+      isNeumorph -> if (isBuyButton) glass.buyBtnEnd else if (isDanger) DangerRed else if (isSuccess) SuccessGreen else if (isGold) GoldDeep else glass.accentText
+      isBuyButton -> glass.buyBtnText
+      else -> SurfaceWhite
+    }
+  val borderBrush = when {
+    !active -> Brush.verticalGradient(listOf(SurfaceWhite.copy(alpha = 0.15f), Color.Transparent))
+    isNeonRim -> Brush.horizontalGradient(listOf(primaryTone, colors.last(), primaryTone))
+    isNeumorph -> Brush.linearGradient(
+      if (glass.isDark) listOf(Color.White.copy(alpha = 0.16f), Color.Black.copy(alpha = 0.55f))
+      else listOf(SurfaceWhite, Color(0xFFCBD5E1))
+    )
+    isClay -> Brush.verticalGradient(listOf(SurfaceWhite.copy(alpha = 0.85f), colors.last().copy(alpha = 0.35f)))
+    isFlat -> Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+    else -> Brush.verticalGradient(listOf(if (isBuyButton) glass.buyBtnBorder else SurfaceWhite.copy(alpha = 0.58f), Color.Transparent))
+  }
+  val shape = when {
+    isClay -> RoundedCornerShape(26.dp)
+    isFlat -> RoundedCornerShape(12.dp)
+    isNeumorph -> RoundedCornerShape(18.dp)
+    else -> RoundedCornerShape(16.dp)
+  }
+  val elev = when {
+    !active || isFlat -> 0.dp
+    isClay -> 14.dp
+    isNeonRim -> 10.dp
+    isNeumorph -> 8.dp
+    else -> 8.dp
+  }
   val interactionSource = remember { MutableInteractionSource() }
   Box(
     modifier =
@@ -304,43 +455,49 @@ fun GradientButton(
         .fillMaxWidth()
         .height(50.dp)
         .shadow(
-          elevation = if (enabled || isLoading) 8.dp else 0.dp,
+          elevation = elev,
           shape = shape,
-          spotColor = colors.first().copy(alpha = 0.38f),
+          spotColor = primaryTone.copy(alpha = if (isClay || isNeonRim) 0.52f else 0.38f),
         )
         .clip(shape)
-        .background(Brush.linearGradient(colors))
+        .background(bgBrush)
         .border(
-          width = 1.dp,
-          brush =
-            Brush.verticalGradient(
-              listOf(SurfaceWhite.copy(alpha = if (enabled) 0.55f else 0.15f), Color.Transparent)
-            ),
+          width = if (isNeonRim || isClay || isNeumorph) 1.6.dp else if (isBuyButton) 1.2.dp else 1.dp,
+          brush = borderBrush,
           shape = shape,
         )
         .clickable(
           enabled = enabled && !isLoading,
           role = Role.Button,
           interactionSource = interactionSource,
-          indication = ripple(color = SurfaceWhite),
+          indication = ripple(color = textColor),
           onClick = onClick,
         ),
     contentAlignment = Alignment.Center,
   ) {
-    // Liquid glass capsule top highlight
-    Box(
-      modifier =
-        Modifier.align(Alignment.TopCenter)
-          .fillMaxWidth()
-          .height(22.dp)
-          .background(Brush.verticalGradient(listOf(SurfaceWhite.copy(alpha = 0.24f), Color.Transparent))),
-    )
+    if (!isFlat && !isNeonRim && !isNeumorph) {
+      Box(
+        modifier =
+          Modifier.align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .height(if (isClay) 26.dp else 22.dp)
+            .background(
+              Brush.verticalGradient(
+                listOf(SurfaceWhite.copy(alpha = if (isClay) 0.42f else 0.24f), Color.Transparent)
+              )
+            ),
+      )
+    }
     if (isLoading) {
-      AnimatedDotsLoader(color = SurfaceWhite, dotSize = 7.dp, spacing = 6.dp)
+      IosLoadingIndicator(color = textColor, size = 22.dp)
     } else {
       Text(
         text = text,
-        style = MaterialTheme.typography.labelLarge.copy(color = SurfaceWhite, fontSize = 15.sp),
+        style = MaterialTheme.typography.labelLarge.copy(
+          color = textColor,
+          fontSize = 15.sp,
+          fontWeight = FontWeight.ExtraBold,
+        ),
       )
     }
   }
@@ -365,7 +522,7 @@ fun SectionHeader(
           Modifier.width(4.dp)
             .height(18.dp)
             .clip(RoundedCornerShape(3.dp))
-            .background(SkyBright)
+            .background(glass.accentBright)
       )
       Spacer(Modifier.width(10.dp))
       Text(title, style = MaterialTheme.typography.titleMedium, color = glass.titleText)
@@ -520,134 +677,12 @@ fun CoimaxBottomNav(
   modifier: Modifier = Modifier,
 ) {
   val glass = LocalCoimaxGlass.current
-  val scratchSelected = currentRoute == CoimaxTab.SCRATCH.route
-  Box(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .windowInsetsPadding(WindowInsets.navigationBars)
-        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp, top = 22.dp),
-    contentAlignment = Alignment.BottomCenter,
-  ) {
-    val dockShape = RoundedCornerShape(28.dp)
-    Box(
-      modifier =
-        Modifier.fillMaxWidth()
-          .shadow(
-            elevation = 18.dp,
-            shape = dockShape,
-            ambientColor = if (glass.isDark) CyanGlow.copy(alpha = 0.14f) else SkyPrimary.copy(alpha = 0.22f),
-            spotColor = NavyDeep.copy(alpha = if (glass.isDark) 0.55f else 0.22f),
-          )
-          .clip(dockShape)
-          .background(Brush.verticalGradient(listOf(glass.navTop, glass.navBottom)))
-          .border(
-            width = 1.25.dp,
-            brush = Brush.verticalGradient(listOf(glass.glassBorderTop, glass.glassBorderBottom)),
-            shape = dockShape,
-          ),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        CoimaxTab.entries.forEach { tab ->
-          val selected = currentRoute == tab.route
-          if (tab == CoimaxTab.SCRATCH) {
-            Column(
-              modifier = Modifier.weight(1f).padding(vertical = 4.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.Bottom,
-            ) {
-              Spacer(Modifier.height(30.dp))
-              Text(
-                text = stringResource(tab.labelRes),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (scratchSelected) glass.accentText else glass.mutedText,
-              )
-            }
-          } else {
-            val iconScale = animateFloatAsState(
-              targetValue = if (selected) 1.1f else 1f,
-              animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-              label = "tab_scale_${tab.route}",
-            )
-            Column(
-              modifier =
-                Modifier.testTag("nav_${tab.route}")
-                  .weight(1f)
-                  .minimumInteractiveComponentSize()
-                  .clip(RoundedCornerShape(14.dp))
-                  .clickable(role = Role.Tab) { onNavigate(tab.route) }
-                  .padding(vertical = 4.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-              Box(
-                modifier = Modifier.width(40.dp)
-                  .height(30.dp)
-                  .clip(RoundedCornerShape(12.dp))
-                  .then(
-                    if (selected) Modifier.background(Brush.linearGradient(listOf(SkyBright, OceanBlue)))
-                    else Modifier
-                  ),
-                contentAlignment = Alignment.Center,
-              ) {
-                Icon(
-                  imageVector = if (selected) tab.iconSelected else tab.iconUnselected,
-                  contentDescription = stringResource(tab.labelRes),
-                  tint = if (selected) SurfaceWhite else glass.mutedText,
-                  modifier = Modifier.size((20f * iconScale.value).dp),
-                )
-              }
-              Text(
-                text = stringResource(tab.labelRes),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (selected) glass.accentText else glass.mutedText,
-              )
-            }
-          }
-        }
-      }
-    }
-
-    val scratchInteraction = remember { MutableInteractionSource() }
-    Box(
-      modifier =
-        Modifier.align(Alignment.TopCenter)
-          .offset(y = (-16).dp)
-          .bounceScale(scratchInteraction, pressedScale = 0.90f)
-          .testTag("nav_${CoimaxTab.SCRATCH.route}")
-          .size(56.dp)
-          .shadow(
-            elevation = 12.dp,
-            shape = CircleShape,
-            ambientColor = if (scratchSelected) GoldDeep.copy(alpha = 0.45f) else SkyPrimary.copy(alpha = 0.4f),
-            spotColor = if (scratchSelected) GoldAccent.copy(alpha = 0.55f) else NavyMid.copy(alpha = 0.45f),
-          )
-          .clip(CircleShape)
-          .background(
-            brush =
-              if (scratchSelected) Brush.verticalGradient(listOf(GoldAccent, GoldDeep))
-              else Brush.verticalGradient(listOf(SkyBright, SkyPrimary, NavyMid))
-          )
-          .border(width = 3.dp, color = SurfaceWhite, shape = CircleShape)
-          .clickable(
-            role = Role.Tab,
-            interactionSource = scratchInteraction,
-            indication = null,
-          ) { onNavigate(CoimaxTab.SCRATCH.route) },
-      contentAlignment = Alignment.Center,
-    ) {
-      Icon(
-        imageVector = CoimaxTab.SCRATCH.iconSelected,
-        contentDescription = stringResource(CoimaxTab.SCRATCH.labelRes),
-        tint = SurfaceWhite,
-        modifier = Modifier.size(25.dp),
-      )
-    }
-  }
+  StyledCoimaxBottomNav(
+    styleKey = glass.navBarStyle,
+    currentRoute = currentRoute,
+    onNavigate = onNavigate,
+    modifier = modifier,
+  )
 }
 
 @Composable
@@ -656,12 +691,7 @@ fun GradientOceanHeader(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val glass = LocalCoimaxGlass.current
-  val headerGradient =
-    if (glass.isDark) {
-      Brush.linearGradient(listOf(Color(0xFF05070B), Color(0xFF1F2937), Color(0xFF374151)))
-    } else {
-      Brush.linearGradient(listOf(NavyDeep, Sapphire, SkyBright))
-    }
+  val headerGradient = Brush.linearGradient(listOf(glass.headerStart, glass.headerMid, glass.headerEnd))
   Box(
     modifier =
       modifier
@@ -673,7 +703,7 @@ fun GradientOceanHeader(
       drawCircle(
         brush =
           Brush.radialGradient(
-            colors = listOf(CyanGlow.copy(alpha = 0.36f), Color.Transparent),
+            colors = listOf(glass.accentGlow.copy(alpha = 0.36f), Color.Transparent),
             center = Offset(size.width * 0.88f, size.height * 0.18f),
             radius = size.width * 0.48f,
           ),

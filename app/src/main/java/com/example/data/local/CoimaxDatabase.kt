@@ -17,7 +17,7 @@ import androidx.room.RoomDatabase
     LedgerEntity::class,
     NotificationEntity::class,
   ],
-  version = 4,
+  version = 8,
   exportSchema = false,
 )
 abstract class CoimaxDatabase : RoomDatabase() {

@@ -103,7 +103,15 @@ class MainActivity : ComponentActivity() {
     setContent {
       val vm: CoimaxViewModel = viewModel()
       val state by vm.uiState.collectAsStateWithLifecycle()
-      CoimaxTheme(darkTheme = state.darkMode) {
+      CoimaxTheme(
+        darkTheme = state.darkMode,
+        themeKey = state.config.appThemeKey,
+        buyButtonColorKey = state.config.buyButtonColorKey,
+        priceBadgeColorKey = state.config.priceBadgeColorKey,
+        uiSurfaceStyle = state.config.uiSurfaceStyle,
+        navBarStyle = state.config.navBarStyle,
+        buttonStyle = state.config.buttonStyle,
+      ) {
         CoimaxApp(vm = vm, state = state)
       }
     }
@@ -133,6 +141,7 @@ private fun CoimaxApp(vm: CoimaxViewModel, state: CoimaxUiState) {
     state.config.popupMode,
     state.config.popupTitle,
     state.config.popupMessage,
+    state.config.popupLinkUrl,
     state.config.popupExpiresAtMs,
   ) {
     val uid = state.user?.id ?: return@LaunchedEffect
@@ -140,9 +149,9 @@ private fun CoimaxApp(vm: CoimaxViewModel, state: CoimaxUiState) {
     val active =
       cfg.popupEnabled &&
         cfg.popupMode != "manual" &&
-        cfg.popupMessage.isNotBlank() &&
+        (cfg.popupMessage.isNotBlank() || cfg.popupImageUrl.isNotBlank() || cfg.popupLinkUrl.isNotBlank()) &&
         (cfg.popupExpiresAtMs == 0L || System.currentTimeMillis() <= cfg.popupExpiresAtMs)
-    val key = "$uid|${cfg.popupTitle}|${cfg.popupMessage}|${cfg.popupExpiresAtMs}"
+    val key = "$uid|${cfg.popupTitle}|${cfg.popupMessage}|${cfg.popupLinkUrl}|${cfg.popupExpiresAtMs}"
     if (active && promoShownKey != key) {
       promoShownKey = key
       showPromoPopup = true
@@ -276,10 +285,11 @@ private fun CoimaxApp(vm: CoimaxViewModel, state: CoimaxUiState) {
 
 @Composable
 private fun CoimaxSplashScreen(appName: String, logoUrl: String) {
+  val glass = com.example.ui.theme.LocalCoimaxGlass.current
   Box(
     modifier =
       Modifier.fillMaxSize()
-        .background(Brush.linearGradient(listOf(NavyDeep, Sapphire, SkyBright))),
+        .background(Brush.linearGradient(listOf(glass.headerStart, glass.headerMid, glass.headerEnd))),
     contentAlignment = Alignment.Center,
   ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -289,7 +299,7 @@ private fun CoimaxSplashScreen(appName: String, logoUrl: String) {
         style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
         color = SurfaceWhite,
       )
-      AnimatedDotsLoader(color = SurfaceWhite, dotSize = 9.dp, spacing = 7.dp)
+      com.example.ui.components.IosLoadingIndicator(color = SurfaceWhite, size = 30.dp)
     }
   }
 }
@@ -456,6 +466,7 @@ private fun AuthenticatedShell(
               onCreditDueIncomeNow = vm::adminCreditDueIncomeNow,
               onUpdateConfig = vm::updateGlobalConfig,
               onUploadImage = vm::uploadAdminImage,
+              onToggleDarkMode = vm::toggleDarkMode,
             )
           }
         }

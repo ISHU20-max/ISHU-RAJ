@@ -120,7 +120,7 @@ private fun CategoryTab(
   val bg =
     when {
       selected && isGold -> Brush.linearGradient(listOf(GoldAccent, GoldDeep))
-      selected -> Brush.linearGradient(listOf(SkyPrimary, NavyMid))
+      selected -> Brush.linearGradient(listOf(glass.accentBright, glass.accentDeep))
       else -> Brush.linearGradient(listOf(glass.chipBg, glass.chipBg))
     }
   Box(

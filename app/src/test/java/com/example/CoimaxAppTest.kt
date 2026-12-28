@@ -440,4 +440,75 @@ class CoimaxAppTest {
     assertEquals(initialInvest[2].id, allUserPlans.first { it.category == PlanCategory.INVEST }.id)
     assertEquals(initialVip.last().id, allUserPlans.first { it.category == PlanCategory.VIP }.id)
   }
+
+  @Test
+  fun `palettes include 10 core and 16 extra colors and persist via config`() = runTest {
+    assertEquals(10, com.example.ui.theme.CoimaxPalettes.coreColors.size)
+    assertEquals(16, com.example.ui.theme.CoimaxPalettes.extraPalettes.size)
+    assertEquals(26, com.example.ui.theme.CoimaxPalettes.all.size)
+    listOf(
+      "cherry_cola", "glacier_blue", "pistachio", "lavender",
+      "tropical_aqua", "ruby_red", "desert_sand", "electric_cyan",
+      "olive_luxe", "peach_sorbet", "midnight_emerald", "cyber_lime",
+      "amethyst", "teal_ocean", "champagne_gold", "royal_sapphire",
+    ).forEach { key ->
+      assertEquals(key, com.example.ui.theme.CoimaxPalettes.byKey(key).key)
+    }
+
+    val cfg = repo.getConfig()
+    repo.updateConfig(
+      cfg.copy(
+        appThemeKey = "cherry_cola",
+        buyButtonColorKey = "yellow",
+        priceBadgeColorKey = "red",
+        homeLayoutKey = 7,
+        actionLayoutKey = 9,
+        popupLinkUrl = "https://t.me/coimax_updates",
+        popupLinkLabel = "Join Updates",
+        uiSurfaceStyle = "claymorphism",
+        navBarStyle = 12,
+        buttonStyle = "neon_rim",
+      )
+    ).getOrThrow()
+    val saved = repo.getConfig()
+    assertEquals("cherry_cola", saved.appThemeKey)
+    assertEquals("yellow", saved.buyButtonColorKey)
+    assertEquals("red", saved.priceBadgeColorKey)
+    assertEquals(7, saved.homeLayoutKey)
+    assertEquals(9, saved.actionLayoutKey)
+    assertEquals("https://t.me/coimax_updates", saved.popupLinkUrl)
+    assertEquals("Join Updates", saved.popupLinkLabel)
+    assertEquals("claymorphism", saved.uiSurfaceStyle)
+    assertEquals(12, saved.navBarStyle)
+    assertEquals("neon_rim", saved.buttonStyle)
+    assertEquals(10, com.example.ui.components.HomeLayoutCatalog.homeLayouts.size)
+    assertEquals(10, com.example.ui.components.HomeLayoutCatalog.actionLayouts.size)
+    assertEquals(5, com.example.ui.theme.UiStyleCatalog.surfaceStyles.size)
+    assertEquals(5, com.example.ui.theme.UiStyleCatalog.buttonStyles.size)
+    assertEquals(20, com.example.ui.components.CoimaxNavStyleCatalog.styles.size)
+
+    // Out-of-range layout and nav style keys clamp cleanly
+    repo.updateConfig(saved.copy(homeLayoutKey = 99, actionLayoutKey = 0, navBarStyle = 42)).getOrThrow()
+    val clamped = repo.getConfig()
+    assertEquals(10, clamped.homeLayoutKey)
+    assertEquals(1, clamped.actionLayoutKey)
+    assertEquals(20, clamped.navBarStyle)
+  }
+
+  @Test
+  fun `tradeCoin executes at exact live market price instead of fixed 100`() = runTest {
+    repo.signUpStart("Trader", "trader@example.com", "StrongPass1!", "").getOrThrow()
+    val uid = repo.restoreSessionUserId()!!
+    repo.submitDeposit(uid, 1000.0, "UTRTRADER01").getOrThrow()
+    val dep = repo.getUserDeposits(uid).single()
+    repo.reviewDeposit(dep.id, approve = true).getOrThrow()
+
+    val buyPrice = 112.45
+    assertEquals(buyPrice, repo.tradeCoin(uid, isBuy = true, qty = 2, currentPrice = buyPrice).getOrThrow(), 0.001)
+    assertEquals(1000.0 - (2 * buyPrice), repo.loadUserProfile(uid).balance, 0.01)
+
+    val sellPrice = 94.20
+    assertEquals(sellPrice, repo.tradeCoin(uid, isBuy = false, qty = 1, currentPrice = sellPrice).getOrThrow(), 0.001)
+    assertEquals(1000.0 - (2 * buyPrice) + sellPrice, repo.loadUserProfile(uid).balance, 0.01)
+  }
 }

@@ -46,6 +46,8 @@ data class AppConfig(
   val popupMessage: String = "Check out our brand-new VIP & High-Yield Invest plans today.",
   val popupImageUrl: String = "",
   val popupImageRatio: String = "16:9",
+  val popupLinkUrl: String = "",
+  val popupLinkLabel: String = "",
   val popupSeconds: Int = 8,
   val popupExpiresAtMs: Long = 0L,
   val payoutMode: String = "auto", // "auto" or "manual"
@@ -56,6 +58,14 @@ data class AppConfig(
   val popupMode: String = "auto", // "auto" or "manual"
   val notifyMode: String = "auto", // "auto" or "manual"
   val webPortalUrl: String = "",
+  val appThemeKey: String = "blue",
+  val buyButtonColorKey: String = "green",
+  val priceBadgeColorKey: String = "orange",
+  val homeLayoutKey: Int = 1,
+  val actionLayoutKey: Int = 1,
+  val uiSurfaceStyle: String = "liquid_glass",
+  val navBarStyle: Int = 1,
+  val buttonStyle: String = "liquid_glass",
 )
 
 data class PlanSpec(

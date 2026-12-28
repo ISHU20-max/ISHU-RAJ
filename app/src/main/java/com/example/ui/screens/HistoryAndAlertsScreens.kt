@@ -118,7 +118,7 @@ fun HistoryScreen(
               modifier = Modifier.testTag("history_filter_${label.lowercase()}")
                 .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (selected) NavyMid else glass.chipBg)
+                .background(if (selected) glass.accentPrimary else glass.chipBg)
                 .clickable { selectedFilter = label }
                 .padding(horizontal = 14.dp, vertical = 8.dp),
               contentAlignment = Alignment.Center,
@@ -268,7 +268,7 @@ fun NotificationsScreen(
                 if (!item.isRead) {
                   AnimatedPulseDot(color = DangerRed, size = 6.dp, modifier = Modifier.padding(top = 4.dp))
                 } else {
-                  Box(modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp).size(8.dp).clip(CircleShape).background(SkyPrimary.copy(alpha = 0.25f)))
+                  Box(modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp).size(8.dp).clip(CircleShape).background(glass.accentPrimary.copy(alpha = 0.25f)))
                 }
                 Column(modifier = Modifier.weight(1f)) {
                   Text(item.message, style = MaterialTheme.typography.bodyLarge, color = glass.titleText)

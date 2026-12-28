@@ -24,6 +24,8 @@ data class ConfigEntity(
   val popupMessage: String = "Check out our brand-new VIP & High-Yield Invest plans today.",
   val popupImageUrl: String = "",
   val popupImageRatio: String = "16:9",
+  val popupLinkUrl: String = "",
+  val popupLinkLabel: String = "",
   val popupSeconds: Int = 8,
   val popupExpiresAtMs: Long = 0L,
   val payoutMode: String = "auto",
@@ -34,6 +36,14 @@ data class ConfigEntity(
   val popupMode: String = "auto",
   val notifyMode: String = "auto",
   val webPortalUrl: String = "",
+  val appThemeKey: String = "blue",
+  val buyButtonColorKey: String = "green",
+  val priceBadgeColorKey: String = "orange",
+  val homeLayoutKey: Int = 1,
+  val actionLayoutKey: Int = 1,
+  val uiSurfaceStyle: String = "liquid_glass",
+  val navBarStyle: Int = 1,
+  val buttonStyle: String = "liquid_glass",
 )
 
 @Entity(tableName = "plans")

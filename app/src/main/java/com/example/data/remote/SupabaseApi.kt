@@ -91,6 +91,9 @@ interface SupabaseApi {
   @POST("rest/v1/rpc/trade_coin")
   suspend fun tradeCoin(@Body body: TradeCoinRpc): TradeResultDto
 
+  @POST("rest/v1/rpc/trade_coin_v2")
+  suspend fun tradeCoinV2(@Body body: TradeCoinV2Rpc): TradeResultDto
+
   @POST("rest/v1/rpc/buy_plan")
   suspend fun buyPlan(@Body body: BuyPlanRpc): Map<String, Any>
 

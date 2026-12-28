@@ -79,6 +79,8 @@ data class AppConfigDto(
   @Json(name = "popup_message") val popupMessage: String? = "",
   @Json(name = "popup_image_url") val popupImageUrl: String? = "",
   @Json(name = "popup_image_ratio") val popupImageRatio: String? = "16:9",
+  @Json(name = "popup_link_url") val popupLinkUrl: String? = "",
+  @Json(name = "popup_link_label") val popupLinkLabel: String? = "",
   @Json(name = "popup_seconds") val popupSeconds: Int? = 8,
   @Json(name = "popup_expires_at") val popupExpiresAt: String? = null,
   @Json(name = "payout_mode") val payoutMode: String? = "auto",
@@ -89,16 +91,34 @@ data class AppConfigDto(
   @Json(name = "popup_mode") val popupMode: String? = "auto",
   @Json(name = "notify_mode") val notifyMode: String? = "auto",
   @Json(name = "web_portal_url") val webPortalUrl: String? = "",
+  @Json(name = "app_theme_key") val appThemeKey: String? = "blue",
+  @Json(name = "buy_button_color_key") val buyButtonColorKey: String? = "green",
+  @Json(name = "price_badge_color_key") val priceBadgeColorKey: String? = "orange",
+  @Json(name = "home_layout_key") val homeLayoutKey: Int? = 1,
+  @Json(name = "action_layout_key") val actionLayoutKey: Int? = 1,
+  @Json(name = "ui_surface_style") val uiSurfaceStyle: String? = "liquid_glass",
+  @Json(name = "nav_bar_style") val navBarStyle: Int? = 1,
+  @Json(name = "button_style") val buttonStyle: String? = "liquid_glass",
 )
 
 @JsonClass(generateAdapter = true)
 data class AppConfigExtrasPatchBody(
   @Json(name = "popup_image_ratio") val popupImageRatio: String,
+  @Json(name = "popup_link_url") val popupLinkUrl: String,
+  @Json(name = "popup_link_label") val popupLinkLabel: String,
   @Json(name = "deposit_mode") val depositMode: String,
   @Json(name = "withdraw_mode") val withdrawMode: String,
   @Json(name = "popup_mode") val popupMode: String,
   @Json(name = "notify_mode") val notifyMode: String,
   @Json(name = "web_portal_url") val webPortalUrl: String,
+  @Json(name = "app_theme_key") val appThemeKey: String,
+  @Json(name = "buy_button_color_key") val buyButtonColorKey: String,
+  @Json(name = "price_badge_color_key") val priceBadgeColorKey: String,
+  @Json(name = "home_layout_key") val homeLayoutKey: Int,
+  @Json(name = "action_layout_key") val actionLayoutKey: Int,
+  @Json(name = "ui_surface_style") val uiSurfaceStyle: String,
+  @Json(name = "nav_bar_style") val navBarStyle: Int,
+  @Json(name = "button_style") val buttonStyle: String,
 )
 
 @JsonClass(generateAdapter = true)
@@ -219,6 +239,13 @@ data class RequestWithdrawRpc(@Json(name = "p_amount") val amount: Double, @Json
 
 @JsonClass(generateAdapter = true)
 data class TradeCoinRpc(@Json(name = "p_buy") val buy: Boolean, @Json(name = "p_qty") val qty: Int)
+
+@JsonClass(generateAdapter = true)
+data class TradeCoinV2Rpc(
+  @Json(name = "p_buy") val buy: Boolean,
+  @Json(name = "p_qty") val qty: Int,
+  @Json(name = "p_market_price") val marketPrice: Double,
+)
 
 @JsonClass(generateAdapter = true)
 data class BuyPlanRpc(@Json(name = "p_plan_amount") val planAmount: Double, @Json(name = "p_plan_name") val planName: String)

@@ -284,7 +284,7 @@ fun DepositDialog(
 
         if (showTimer) {
           Spacer(Modifier.height(4.dp))
-          CircularProgressIndicator(color = SuccessGreen, strokeWidth = 3.5.dp, modifier = Modifier.size(36.dp))
+          com.example.ui.components.IosLoadingIndicator(color = SuccessGreen, size = 34.dp)
           Spacer(Modifier.height(6.dp))
           val mm = (secondsLeft / 60).toString().padStart(2, '0')
           val ss = (secondsLeft % 60).toString().padStart(2, '0')
@@ -302,7 +302,7 @@ fun DepositDialog(
             border = BorderStroke(1.dp, BorderSoft),
             modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
           ) {
-            Text("Change Amount", style = MaterialTheme.typography.labelMedium, color = OceanBlue)
+            Text("Change Amount", style = MaterialTheme.typography.labelMedium, color = glass.accentText)
           }
           Spacer(Modifier.height(8.dp))
         } else {
@@ -334,7 +334,7 @@ fun DepositDialog(
               modifier = Modifier.fillMaxWidth(),
             )
           } else {
-            CircularProgressIndicator(color = SkyPrimary)
+            com.example.ui.components.IosLoadingIndicator(color = glass.accentPrimary, size = 28.dp)
           }
         }
 

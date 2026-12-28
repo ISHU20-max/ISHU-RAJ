@@ -18,7 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -216,8 +220,8 @@ fun RichStatusPopup(
         }
 
         is RichPopupState.Notice -> {
-          val tint = if (popup.isError) DangerRed else SkyPrimary
-          val bg = if (popup.isError) DangerSoft else IceBlue
+          val tint = if (popup.isError) DangerRed else LocalCoimaxGlass.current.accentPrimary
+          val bg = if (popup.isError) DangerSoft else LocalCoimaxGlass.current.chipBg
           Column(
             modifier = Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(bg.copy(alpha = 0.45f), SurfaceWhite))).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -279,7 +283,7 @@ fun PlanBuyConfirmDialog(
       Column(
         modifier = Modifier.fillMaxWidth().background(
           Brush.verticalGradient(
-            listOf(if (plan.isGold) GoldSoftBg.copy(alpha = 0.75f) else IceBlue, SurfaceWhite)
+            listOf(if (plan.isGold) GoldSoftBg.copy(alpha = 0.75f) else LocalCoimaxGlass.current.chipBg, SurfaceWhite)
           )
         ).padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -291,8 +295,8 @@ fun PlanBuyConfirmDialog(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
-            Icon(Icons.Filled.Stars, contentDescription = null, tint = if (plan.isGold) GoldDeep else SkyPrimary, modifier = Modifier.size(14.dp))
-            Text(plan.category.title, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = if (plan.isGold) GoldTextDark else OceanBlue)
+            Icon(Icons.Filled.Stars, contentDescription = null, tint = if (plan.isGold) GoldDeep else LocalCoimaxGlass.current.accentPrimary, modifier = Modifier.size(14.dp))
+            Text(plan.category.title, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = if (plan.isGold) GoldTextDark else LocalCoimaxGlass.current.accentText)
           }
           IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterEnd)) {
             Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close))
@@ -331,7 +335,7 @@ fun PlanBuyConfirmDialog(
         Spacer(Modifier.height(18.dp))
         GradientButton(
           text = "Activate Plan Now",
-          isSuccess = true,
+          isBuyButton = true,
           onClick = onConfirm,
           testTag = "confirm_buy_plan_button",
         )
@@ -381,8 +385,7 @@ fun HomePromoPopupDialog(
       Column(modifier = Modifier.fillMaxWidth()) {
         Box(
           modifier = Modifier.fillMaxWidth().background(
-            if (glass.isDark) Brush.linearGradient(listOf(Color(0xFF05070B), Color(0xFF1F2937), Color(0xFF374151)))
-            else Brush.linearGradient(listOf(NavyDeep, OceanBlue, SkyBright))
+            Brush.linearGradient(listOf(glass.headerStart, glass.headerMid, glass.headerEnd))
           ).padding(horizontal = 18.dp, vertical = 14.dp),
         ) {
           Text(
@@ -405,6 +408,18 @@ fun HomePromoPopupDialog(
           modifier = Modifier.fillMaxWidth().height(4.dp),
         )
         Column(modifier = Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+          val rawLink = config.popupLinkUrl.trim()
+          val hasValidLink = rawLink.startsWith("https://", ignoreCase = true) || rawLink.startsWith("http://", ignoreCase = true)
+          val linkCtaText = config.popupLinkLabel.trim().ifBlank { "Open Link" }
+          val openPromoLink: () -> Unit = {
+            if (hasValidLink) {
+              runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rawLink)))
+              }
+              onDismiss()
+            }
+          }
+
           if (config.popupImageUrl.isNotBlank()) {
             Box(
               modifier = Modifier
@@ -412,8 +427,9 @@ fun HomePromoPopupDialog(
                 .heightIn(min = 120.dp, max = if (isPortrait) 380.dp else 300.dp)
                 .aspectRatio(popupAspect, matchHeightConstraintsFirst = isPortrait)
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (glass.isDark) Color(0xFF0B0F17) else IceBlue.copy(alpha = 0.65f))
-                .border(1.dp, glass.border.copy(alpha = 0.6f), RoundedCornerShape(16.dp)),
+                .background(if (glass.isDark) Color(0xFF0B0F17) else glass.chipBg.copy(alpha = 0.65f))
+                .border(1.dp, if (hasValidLink) glass.accentBright.copy(alpha = 0.7f) else glass.border.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                .then(if (hasValidLink) Modifier.testTag("promo_popup_image_link").clickable(onClick = openPromoLink) else Modifier),
               contentAlignment = Alignment.Center,
             ) {
               AsyncImage(
@@ -422,16 +438,63 @@ fun HomePromoPopupDialog(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
               )
+              if (hasValidLink) {
+                Row(
+                  modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .border(0.8.dp, SurfaceWhite.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  Text("Tap to open", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), color = SurfaceWhite)
+                  Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open link", tint = SurfaceWhite, modifier = Modifier.size(12.dp))
+                }
+              }
             }
             Spacer(Modifier.height(14.dp))
           }
-          Text(
-            config.popupMessage,
-            style = MaterialTheme.typography.bodyLarge,
-            color = TextPrimary,
-            textAlign = TextAlign.Center,
-          )
-          Spacer(Modifier.height(14.dp))
+          if (config.popupMessage.isNotBlank()) {
+            Text(
+              config.popupMessage,
+              style = MaterialTheme.typography.bodyLarge,
+              color = if (glass.isDark) SurfaceWhite else TextPrimary,
+              textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(14.dp))
+          }
+          if (hasValidLink) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("promo_popup_link_button")
+                .shadow(6.dp, RoundedCornerShape(16.dp), spotColor = glass.accentPrimary.copy(alpha = 0.35f))
+                .clip(RoundedCornerShape(16.dp))
+                .background(Brush.linearGradient(listOf(glass.accentBright, glass.accentPrimary)))
+                .border(1.dp, SurfaceWhite.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                .clickable(onClick = openPromoLink)
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+              horizontalArrangement = Arrangement.Center,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = linkCtaText,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp),
+                color = SurfaceWhite,
+              )
+              Spacer(Modifier.width(7.dp))
+              Icon(
+                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = linkCtaText,
+                tint = SurfaceWhite,
+                modifier = Modifier.size(17.dp),
+              )
+            }
+            Spacer(Modifier.height(12.dp))
+          }
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -440,11 +503,11 @@ fun HomePromoPopupDialog(
             Text(
               "Auto-closes in ${secondsLeft}s",
               style = MaterialTheme.typography.labelMedium,
-              color = TextMuted,
+              color = if (glass.isDark) glass.mutedText else TextMuted,
             )
             Spacer(Modifier.width(12.dp))
-            Box(modifier = Modifier.width(130.dp)) {
-              GradientButton(text = "OK", onClick = onDismiss, testTag = "promo_popup_close")
+            Box(modifier = Modifier.width(116.dp)) {
+              GradientButton(text = "Close", onClick = onDismiss, testTag = "promo_popup_close")
             }
           }
         }
@@ -466,7 +529,7 @@ fun PlanArtwork(
       modifier = modifier
         .size(size)
         .clip(RoundedCornerShape(18.dp))
-        .background(if (glass.isDark) Color(0xFF1F2937) else IceBlue.copy(alpha = 0.7f))
+        .background(if (glass.isDark) glass.chipBg else glass.subtleBg)
         .border(1.dp, glass.border.copy(alpha = 0.55f), RoundedCornerShape(18.dp)),
       contentAlignment = Alignment.Center,
     ) {

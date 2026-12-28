@@ -295,11 +295,11 @@ fun AdminImageUrlAndUploadField(
           },
           enabled = !isUploading,
           shape = RoundedCornerShape(12.dp),
-          border = BorderStroke(1.dp, SkyBright),
+          border = BorderStroke(1.dp, glass.accentBright),
           modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("${testTagPrefix}_upload_button"),
         ) {
           if (isUploading) {
-            AnimatedDotsLoader(color = glass.accentText, dotSize = 5.dp, spacing = 4.dp)
+            com.example.ui.components.IosLoadingIndicator(color = glass.accentText, size = 18.dp)
             Spacer(Modifier.width(6.dp))
             Text("Uploading...", style = MaterialTheme.typography.labelMedium, color = glass.accentText)
           } else {

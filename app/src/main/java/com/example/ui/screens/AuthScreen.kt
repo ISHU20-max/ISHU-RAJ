@@ -82,17 +82,13 @@ fun AuthScreen(
   onConfirmForgotOtp: (String, String, String) -> Unit,
 ) {
   val glass = LocalCoimaxGlass.current
-  val bgColors = if (glass.isDark) {
-    listOf(Color(0xFF05070B), Color(0xFF141A24), Color(0xFF374151))
-  } else {
-    listOf(NavyDeep, Sapphire, SkyBright)
-  }
+  val bgColors = listOf(glass.headerStart, glass.headerMid, glass.headerEnd)
   Box(
     modifier = Modifier.fillMaxSize().background(Brush.linearGradient(bgColors)),
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
       drawCircle(
-        brush = Brush.radialGradient(listOf(SkyBright.copy(alpha = 0.25f), SkyBright.copy(alpha = 0f))),
+        brush = Brush.radialGradient(listOf(glass.accentGlow.copy(alpha = 0.25f), glass.accentGlow.copy(alpha = 0f))),
         radius = size.width * 0.45f,
         center = Offset(size.width * 0.9f, size.height * 0.08f),
       )
@@ -197,7 +193,7 @@ private fun AuthField(
       unfocusedContainerColor = glass.inputBg,
       focusedContainerColor = glass.inputBg,
       unfocusedBorderColor = glass.border,
-      focusedBorderColor = SkyBright,
+      focusedBorderColor = LocalCoimaxGlass.current.accentBright,
       focusedTextColor = glass.titleText,
       unfocusedTextColor = glass.titleText,
     ),
@@ -231,7 +227,7 @@ private fun LoginForm(
       Checkbox(
         checked = rememberMe,
         onCheckedChange = { rememberMe = it },
-        colors = CheckboxDefaults.colors(checkedColor = SkyPrimary),
+        colors = CheckboxDefaults.colors(checkedColor = LocalCoimaxGlass.current.accentPrimary),
       )
       Text("Remember me", style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp), color = glass.titleText)
     }
@@ -295,7 +291,7 @@ private fun SignUpForm(
       modifier = Modifier.minimumInteractiveComponentSize().clickable { onStepChange(AuthStep.Login) }.padding(horizontal = 6.dp),
       contentAlignment = Alignment.Center,
     ) {
-      Text("Login", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = SkyPrimary)
+      Text("Login", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = LocalCoimaxGlass.current.accentText)
     }
   }
 }
@@ -330,7 +326,7 @@ private fun OtpForm(
         .padding(horizontal = 8.dp),
       contentAlignment = Alignment.Center,
     ) {
-      Text(if (cooldown > 0) "Resend in ${cooldown}s" else "Resend OTP", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = if (cooldown == 0) SkyPrimary else TextMuted)
+      Text(if (cooldown > 0) "Resend in ${cooldown}s" else "Resend OTP", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = if (cooldown == 0) LocalCoimaxGlass.current.accentText else TextMuted)
     }
     Box(modifier = Modifier.minimumInteractiveComponentSize().clickable(onClick = onBack).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
       Text("Back to Login", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = TextMuted)
@@ -356,7 +352,7 @@ private fun ForgotEmailForm(
   )
   Spacer(Modifier.height(10.dp))
   Box(modifier = Modifier.minimumInteractiveComponentSize().clickable(onClick = onBack).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-    Text("Back to Login", style = MaterialTheme.typography.labelLarge, color = SkyPrimary)
+    Text("Back to Login", style = MaterialTheme.typography.labelLarge, color = LocalCoimaxGlass.current.accentText)
   }
 }
 
@@ -395,7 +391,7 @@ private fun ResetOtpForm(
         .padding(horizontal = 8.dp),
       contentAlignment = Alignment.Center,
     ) {
-      Text(if (cooldown > 0) "Resend in ${cooldown}s" else "Resend OTP", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = if (cooldown == 0) SkyPrimary else TextMuted)
+      Text(if (cooldown > 0) "Resend in ${cooldown}s" else "Resend OTP", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = if (cooldown == 0) LocalCoimaxGlass.current.accentText else TextMuted)
     }
     Box(modifier = Modifier.minimumInteractiveComponentSize().clickable(onClick = onBack).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
       Text("Back to Login", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = TextMuted)

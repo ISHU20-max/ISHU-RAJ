@@ -120,6 +120,8 @@ internal fun ConfigEntity.toModel() = AppConfig(
   popupMessage = popupMessage,
   popupImageUrl = popupImageUrl,
   popupImageRatio = popupImageRatio.ifBlank { "16:9" },
+  popupLinkUrl = popupLinkUrl,
+  popupLinkLabel = popupLinkLabel,
   popupSeconds = popupSeconds.coerceIn(2, 120),
   popupExpiresAtMs = popupExpiresAtMs,
   payoutMode = payoutMode.ifBlank { "auto" },
@@ -130,6 +132,14 @@ internal fun ConfigEntity.toModel() = AppConfig(
   popupMode = popupMode.ifBlank { "auto" },
   notifyMode = notifyMode.ifBlank { "auto" },
   webPortalUrl = webPortalUrl,
+  appThemeKey = appThemeKey.ifBlank { "blue" },
+  buyButtonColorKey = buyButtonColorKey.ifBlank { "green" },
+  priceBadgeColorKey = priceBadgeColorKey.ifBlank { "orange" },
+  homeLayoutKey = homeLayoutKey.coerceIn(1, 10),
+  actionLayoutKey = actionLayoutKey.coerceIn(1, 10),
+  uiSurfaceStyle = uiSurfaceStyle.ifBlank { "liquid_glass" },
+  navBarStyle = navBarStyle.coerceIn(1, 20),
+  buttonStyle = buttonStyle.ifBlank { "liquid_glass" },
 )
 
 internal fun AppConfig.toEntity() = ConfigEntity(
@@ -152,6 +162,8 @@ internal fun AppConfig.toEntity() = ConfigEntity(
   popupMessage = popupMessage.trim(),
   popupImageUrl = popupImageUrl.trim(),
   popupImageRatio = popupImageRatio.trim().ifBlank { "16:9" },
+  popupLinkUrl = popupLinkUrl.trim(),
+  popupLinkLabel = popupLinkLabel.trim(),
   popupSeconds = popupSeconds.coerceIn(2, 120),
   popupExpiresAtMs = popupExpiresAtMs,
   payoutMode = if (payoutMode.equals("manual", ignoreCase = true)) "manual" else "auto",
@@ -162,6 +174,14 @@ internal fun AppConfig.toEntity() = ConfigEntity(
   popupMode = if (popupMode.equals("manual", ignoreCase = true)) "manual" else "auto",
   notifyMode = if (notifyMode.equals("manual", ignoreCase = true)) "manual" else "auto",
   webPortalUrl = webPortalUrl.trim(),
+  appThemeKey = appThemeKey.trim().lowercase().ifBlank { "blue" },
+  buyButtonColorKey = buyButtonColorKey.trim().lowercase().ifBlank { "green" },
+  priceBadgeColorKey = priceBadgeColorKey.trim().lowercase().ifBlank { "orange" },
+  homeLayoutKey = homeLayoutKey.coerceIn(1, 10),
+  actionLayoutKey = actionLayoutKey.coerceIn(1, 10),
+  uiSurfaceStyle = uiSurfaceStyle.trim().lowercase().ifBlank { "liquid_glass" },
+  navBarStyle = navBarStyle.coerceIn(1, 20),
+  buttonStyle = buttonStyle.trim().lowercase().ifBlank { "liquid_glass" },
 )
 
 internal fun AppConfigDto.toModel() = AppConfig(
@@ -183,6 +203,8 @@ internal fun AppConfigDto.toModel() = AppConfig(
   popupMessage = popupMessage.orEmpty(),
   popupImageUrl = popupImageUrl.orEmpty(),
   popupImageRatio = popupImageRatio?.takeIf { it.isNotBlank() } ?: "16:9",
+  popupLinkUrl = popupLinkUrl.orEmpty(),
+  popupLinkLabel = popupLinkLabel.orEmpty(),
   popupSeconds = (popupSeconds ?: 8).coerceIn(2, 120),
   popupExpiresAtMs = if (popupExpiresAt.isNullOrBlank()) 0L else CoimaxFormat.parseIsoToMs(popupExpiresAt),
   payoutMode = payoutMode?.takeIf { it.isNotBlank() } ?: "auto",
@@ -193,6 +215,14 @@ internal fun AppConfigDto.toModel() = AppConfig(
   popupMode = popupMode?.takeIf { it.isNotBlank() } ?: "auto",
   notifyMode = notifyMode?.takeIf { it.isNotBlank() } ?: "auto",
   webPortalUrl = webPortalUrl.orEmpty(),
+  appThemeKey = appThemeKey?.takeIf { it.isNotBlank() } ?: "blue",
+  buyButtonColorKey = buyButtonColorKey?.takeIf { it.isNotBlank() } ?: "green",
+  priceBadgeColorKey = priceBadgeColorKey?.takeIf { it.isNotBlank() } ?: "orange",
+  homeLayoutKey = (homeLayoutKey ?: 1).coerceIn(1, 10),
+  actionLayoutKey = (actionLayoutKey ?: 1).coerceIn(1, 10),
+  uiSurfaceStyle = uiSurfaceStyle?.takeIf { it.isNotBlank() } ?: "liquid_glass",
+  navBarStyle = (navBarStyle ?: 1).coerceIn(1, 20),
+  buttonStyle = buttonStyle?.takeIf { it.isNotBlank() } ?: "liquid_glass",
 )
 
 internal fun PlanEntity.toModel(): PlanSpec {

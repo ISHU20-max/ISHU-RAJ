@@ -218,20 +218,28 @@ fun TradeScreen(
               SegButton("Candles", candles, Modifier.weight(1f).testTag("chart_candles_tab")) { candles = true }
             }
 
+            val chartIsProfit = if ((user?.coinQty ?: 0) > 0) pnl >= 0.0 else isUp
+            val chartBorderColor = if (chartIsProfit) SuccessBright.copy(alpha = 0.35f) else DangerBright.copy(alpha = 0.35f)
             Spacer(Modifier.height(10.dp))
             TradeChart(
               prices = series,
               candles = candles,
+              isProfit = chartIsProfit,
               isDark = glass.isDark,
               modifier = Modifier.fillMaxWidth().height(176.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(
                   Brush.verticalGradient(
-                    if (glass.isDark) listOf(Color(0xFF0A1A30), Color(0xFF0F2644))
-                    else listOf(glass.inputBg, glass.chipBg)
+                    if (glass.isDark) {
+                      if (chartIsProfit) listOf(Color(0xFF071F17), Color(0xFF0B2E22))
+                      else listOf(Color(0xFF220B10), Color(0xFF331018))
+                    } else {
+                      if (chartIsProfit) listOf(Color(0xFFF0FDF4), glass.chipBg)
+                      else listOf(Color(0xFFFEF2F2), glass.chipBg)
+                    }
                   )
                 )
-                .border(1.dp, glass.border, RoundedCornerShape(16.dp))
+                .border(1.dp, chartBorderColor, RoundedCornerShape(16.dp))
                 .padding(8.dp),
             )
 
@@ -260,7 +268,7 @@ fun TradeScreen(
                     .bounceScale(chipInteraction)
                     .testTag("qty_chip_${chip.lowercase()}"),
                   shape = RoundedCornerShape(12.dp),
-                  color = if (selected) (if (glass.isDark) SkyBright else NavyMid) else glass.chipBg,
+                  color = if (selected) (if (glass.isDark) glass.accentBright else glass.accentDeep) else glass.chipBg,
                   interactionSource = chipInteraction,
                   onClick = { qtyText = target; investText = "" },
                 ) {
@@ -302,7 +310,7 @@ fun TradeScreen(
                   unfocusedContainerColor = glass.inputBg,
                   focusedContainerColor = glass.inputBg,
                   unfocusedBorderColor = glass.border,
-                  focusedBorderColor = SkyPrimary,
+                  focusedBorderColor = glass.accentPrimary,
                   focusedTextColor = glass.titleText,
                   unfocusedTextColor = glass.titleText,
                 ),
@@ -336,7 +344,7 @@ fun TradeScreen(
                 unfocusedContainerColor = glass.inputBg,
                 focusedContainerColor = glass.inputBg,
                 unfocusedBorderColor = glass.border,
-                focusedBorderColor = SkyPrimary,
+                focusedBorderColor = glass.accentPrimary,
                 focusedTextColor = glass.titleText,
                 unfocusedTextColor = glass.titleText,
               ),
@@ -353,7 +361,7 @@ fun TradeScreen(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               GradientButton(
                 text = "Buy",
-                isSuccess = true,
+                isBuyButton = true,
                 isLoading = state.isBusy,
                 enabled = !state.isBusy && qty >= 1,
                 onClick = { onTrade(true, qty) },
@@ -405,7 +413,7 @@ private fun SegButton(label: String, selected: Boolean, modifier: Modifier = Mod
   Box(
     modifier = modifier.height(44.dp).clip(RoundedCornerShape(12.dp))
       .background(
-        if (selected) Brush.linearGradient(listOf(SkyPrimary, NavyMid))
+        if (selected) Brush.linearGradient(listOf(glass.accentBright, glass.accentDeep))
         else Brush.linearGradient(listOf(glass.chipBg, glass.chipBg))
       )
       .clickable(onClick = onClick),
@@ -428,11 +436,14 @@ private fun TradeMetric(label: String, value: String, color: Color) {
 private fun TradeChart(
   prices: List<Double>,
   candles: Boolean,
+  isProfit: Boolean,
   isDark: Boolean,
   modifier: Modifier = Modifier,
 ) {
   val cd = stringResource(R.string.cd_trade_chart)
   val series = if (prices.size >= 2) prices else listOf(100.0, 100.0)
+  val linePrimary = if (isProfit) (if (isDark) SuccessBright else SuccessGreen) else (if (isDark) DangerBright else DangerRed)
+  val lineGlow = if (isProfit) SuccessBright else DangerBright
   val pulseTransition = rememberInfiniteTransition(label = "chart_pulse")
   val pulseRadius by pulseTransition.animateFloat(
     initialValue = 8f,
@@ -484,15 +495,18 @@ private fun TradeChart(
       }
       fillPath.lineTo(w, h)
       fillPath.close()
-      drawPath(fillPath, brush = Brush.verticalGradient(listOf(SkyBright.copy(alpha = 0.36f), SkyBright.copy(alpha = 0.0f))))
+      drawPath(
+        fillPath,
+        brush = Brush.verticalGradient(listOf(lineGlow.copy(alpha = 0.36f), lineGlow.copy(alpha = 0.0f))),
+      )
       drawPath(
         linePath,
-        brush = Brush.horizontalGradient(listOf(SkyBright, if (isDark) Color(0xFF5CE1FF) else SkyPrimary)),
+        brush = Brush.horizontalGradient(listOf(lineGlow, linePrimary)),
         style = Stroke(width = 5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
       )
       val lastY = yFor(series.last())
-      drawCircle(SkyBright.copy(alpha = pulseAlpha), radius = pulseRadius, center = Offset(w, lastY))
-      drawCircle(SkyPrimary, radius = 8f, center = Offset(w, lastY))
+      drawCircle(lineGlow.copy(alpha = pulseAlpha), radius = pulseRadius, center = Offset(w, lastY))
+      drawCircle(linePrimary, radius = 8f, center = Offset(w, lastY))
       drawCircle(SurfaceWhite, radius = 4f, center = Offset(w, lastY))
     } else {
       val chunks = series.chunked(3).filter { it.isNotEmpty() }

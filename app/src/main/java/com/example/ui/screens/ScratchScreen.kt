@@ -275,10 +275,10 @@ fun ScratchScreen(
                 .shadow(
                   elevation = if (isDragging) 16.dp else 10.dp,
                   shape = RoundedCornerShape(22.dp),
-                  spotColor = SkyPrimary.copy(alpha = 0.30f),
+                  spotColor = glass.accentPrimary.copy(alpha = 0.30f),
                 )
                 .clip(RoundedCornerShape(22.dp))
-                .background(Brush.linearGradient(listOf(IceBlue, CyanGlow))),
+                .background(Brush.linearGradient(listOf(glass.chipBg, glass.accentGlow.copy(alpha = if (glass.isDark) 0.35f else 0.72f)))),
               contentAlignment = Alignment.Center,
             ) {
               Column(
@@ -291,12 +291,12 @@ fun ScratchScreen(
                 Text(
                   text = if (lastWon > 0) "+₹$lastWon" else if (revealed && cardsLeft > 0) "..." else if (cardsLeft > 0) "?" else "₹0",
                   style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-                  color = if (lastWon > 0 || cardsLeft > 0) SuccessGreen else NavyMid.copy(alpha = 0.55f),
+                  color = if (lastWon > 0 || cardsLeft > 0) SuccessGreen else glass.mutedText,
                 )
                 Text(
                   text = if (lastWon > 0) "Credited to balance" else if (revealed && cardsLeft > 0) "Revealing prize..." else if (cardsLeft > 0) "Scratch to reveal" else "Come back tomorrow",
                   style = MaterialTheme.typography.bodySmall,
-                  color = OceanBlue,
+                  color = glass.accentText,
                 )
               }
 
@@ -358,7 +358,7 @@ fun ScratchScreen(
                     drawTick
                     drawRect(
                       brush = Brush.linearGradient(
-                        listOf(OceanBlue, NavyMid, OceanBlue.copy(alpha = 0.92f)),
+                        listOf(glass.accentPrimary, glass.accentDeep, glass.accentPrimary.copy(alpha = 0.92f)),
                       ),
                     )
                     // Subtle metallic sheen across the scratch foil

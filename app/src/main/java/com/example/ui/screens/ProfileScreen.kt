@@ -63,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -159,41 +160,19 @@ fun ProfileScreen(
             Spacer(Modifier.height(58.dp))
           }
 
-          GlassCard(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).offset(y = (-42).dp),
-            cornerRadius = 26.dp,
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .offset(y = (-42).dp),
           ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-              Box(
-                modifier = Modifier.testTag("profile_avatar_picker")
-                  .offset(y = (-36).dp)
-                  .size(92.dp)
-                  .shadow(10.dp, CircleShape, spotColor = NavyDeep.copy(alpha = 0.25f))
-                  .clip(CircleShape)
-                  .background(SurfaceWhite)
-                  .border(4.dp, GoldLight, CircleShape)
-                  .clickable { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                contentAlignment = Alignment.Center,
-              ) {
-                AsyncImage(
-                  model = resolvedDrawable ?: avatarUri,
-                  contentDescription = stringResource(R.string.cd_profile_avatar),
-                  contentScale = ContentScale.Crop,
-                  modifier = Modifier.fillMaxSize(),
-                )
-                Box(
-                  modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .background(NavyDeep.copy(alpha = 0.65f)).padding(vertical = 3.dp),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Icon(Icons.Filled.PhotoCamera, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(10.dp))
-                    Text("Edit", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = SurfaceWhite)
-                  }
-                }
-              }
-
-              Column(modifier = Modifier.offset(y = (-24).dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            GlassCard(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 46.dp, start = 14.dp, end = 14.dp),
+              cornerRadius = 26.dp,
+            ) {
+              Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height(42.dp))
                 // Permanent display name (cannot be edited after registration)
                 Text(
                   text = user?.name ?: "Member",
@@ -261,6 +240,44 @@ fun ProfileScreen(
                 }
               }
             }
+
+            // Floating circular avatar positioned outside GlassCard so nothing clips it
+            Box(
+              modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(2f)
+                .testTag("profile_avatar_picker")
+                .size(92.dp)
+                .shadow(12.dp, CircleShape, spotColor = glass.accentDeep.copy(alpha = 0.28f))
+                .clip(CircleShape)
+                .background(SurfaceWhite)
+                .border(4.dp, GoldLight, CircleShape)
+                .clickable { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+              contentAlignment = Alignment.Center,
+            ) {
+              AsyncImage(
+                model = resolvedDrawable ?: avatarUri,
+                contentDescription = stringResource(R.string.cd_profile_avatar),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+              )
+              Box(
+                modifier = Modifier
+                  .align(Alignment.BottomCenter)
+                  .fillMaxWidth()
+                  .background(glass.accentDeep.copy(alpha = 0.65f))
+                  .padding(vertical = 3.dp),
+                contentAlignment = Alignment.Center,
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                  Icon(Icons.Filled.PhotoCamera, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(10.dp))
+                  Text("Edit", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = SurfaceWhite)
+                }
+              }
+            }
           }
         }
       }
@@ -280,7 +297,7 @@ fun ProfileScreen(
             ) {
               Box(
                 modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
-                  .background(Brush.linearGradient(if (state.darkMode) listOf(Color(0xFF1E3A5F), SkyPrimary) else listOf(GoldLight, SkyBright))),
+                  .background(Brush.linearGradient(if (state.darkMode) listOf(glass.accentDeep, glass.accentPrimary) else listOf(GoldLight, glass.accentBright))),
                 contentAlignment = Alignment.Center,
               ) {
                 Icon(
@@ -299,12 +316,9 @@ fun ProfileScreen(
                 )
               }
             }
-            AnimatedLiquidSwitch(
-              checked = state.darkMode,
-              onCheckedChange = { onToggleDarkMode() },
-              activeColor = SkyPrimary,
-              checkedIcon = Icons.Filled.DarkMode,
-              uncheckedIcon = Icons.Filled.LightMode,
+            com.example.ui.components.LiquidGlassThemeToggle(
+              isDark = state.darkMode,
+              onToggle = onToggleDarkMode,
               testTag = "profile_dark_mode_switch",
             )
           }
@@ -325,7 +339,7 @@ fun ProfileScreen(
               unfocusedContainerColor = glass.inputBg,
               focusedContainerColor = glass.inputBg,
               unfocusedBorderColor = glass.border,
-              focusedBorderColor = SkyPrimary,
+              focusedBorderColor = glass.accentPrimary,
               focusedTextColor = glass.titleText,
               unfocusedTextColor = glass.titleText,
             ),
@@ -417,7 +431,7 @@ private fun MenuRow(
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     Box(
-      modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(SkyBright, OceanBlue))),
+      modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(glass.accentBright, glass.accentPrimary))),
       contentAlignment = Alignment.Center,
     ) {
       Icon(icon, contentDescription = null, tint = if (tint == DangerRed) Color(0xFFFEE2E2) else tint, modifier = Modifier.size(19.dp))

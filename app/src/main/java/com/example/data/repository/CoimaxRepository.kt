@@ -49,6 +49,7 @@ import com.example.data.remote.SupabaseSignUpBody
 import com.example.data.remote.SupabaseUpdateUserBody
 import com.example.data.remote.SupabaseVerifyOtpBody
 import com.example.data.remote.TradeCoinRpc
+import com.example.data.remote.TradeCoinV2Rpc
 import com.example.ui.CoimaxFormat
 import java.util.Locale
 import java.util.UUID
@@ -750,7 +751,17 @@ class CoimaxRepository(
   suspend fun tradeCoin(userId: String, isBuy: Boolean, qty: Int, currentPrice: Double): Result<Double> = safeCall {
     require(qty >= 1) { "Enter quantity of at least 1." }
     if (supabase.isConfigured) {
-      val result = withTokenRetry { supabase.api!!.tradeCoin(TradeCoinRpc(buy = isBuy, qty = qty)) }
+      val result = try {
+        withTokenRetry {
+          supabase.api!!.tradeCoinV2(TradeCoinV2Rpc(buy = isBuy, qty = qty, marketPrice = currentPrice))
+        }
+      } catch (e: HttpException) {
+        if (e.code() == 404) {
+          withTokenRetry { supabase.api!!.tradeCoin(TradeCoinRpc(buy = isBuy, qty = qty)) }
+        } else {
+          throw e
+        }
+      }
       return@safeCall result.price
     }
     val user = dao.getUserById(userId) ?: error("User not found.")
@@ -1261,22 +1272,42 @@ class CoimaxRepository(
       }
       val merged = updated.copy(
         popupImageRatio = cleanConfig.popupImageRatio.ifBlank { "16:9" },
+        popupLinkUrl = cleanConfig.popupLinkUrl.trim(),
+        popupLinkLabel = cleanConfig.popupLinkLabel.trim(),
         depositMode = cleanConfig.depositMode,
         withdrawMode = cleanConfig.withdrawMode,
         popupMode = cleanConfig.popupMode,
         notifyMode = cleanConfig.notifyMode,
         webPortalUrl = cleanConfig.webPortalUrl.trim(),
+        appThemeKey = cleanConfig.appThemeKey.trim().lowercase().ifBlank { "blue" },
+        buyButtonColorKey = cleanConfig.buyButtonColorKey.trim().lowercase().ifBlank { "green" },
+        priceBadgeColorKey = cleanConfig.priceBadgeColorKey.trim().lowercase().ifBlank { "orange" },
+        homeLayoutKey = cleanConfig.homeLayoutKey.coerceIn(1, 10),
+        actionLayoutKey = cleanConfig.actionLayoutKey.coerceIn(1, 10),
+        uiSurfaceStyle = cleanConfig.uiSurfaceStyle.trim().lowercase().ifBlank { "liquid_glass" },
+        navBarStyle = cleanConfig.navBarStyle.coerceIn(1, 20),
+        buttonStyle = cleanConfig.buttonStyle.trim().lowercase().ifBlank { "liquid_glass" },
       )
       runCatching {
         withTokenRetry {
           supabase.api!!.patchAppConfigExtras(
             AppConfigExtrasPatchBody(
               popupImageRatio = merged.popupImageRatio,
+              popupLinkUrl = merged.popupLinkUrl,
+              popupLinkLabel = merged.popupLinkLabel,
               depositMode = merged.depositMode,
               withdrawMode = merged.withdrawMode,
               popupMode = merged.popupMode,
               notifyMode = merged.notifyMode,
               webPortalUrl = merged.webPortalUrl,
+              appThemeKey = merged.appThemeKey,
+              buyButtonColorKey = merged.buyButtonColorKey,
+              priceBadgeColorKey = merged.priceBadgeColorKey,
+              homeLayoutKey = merged.homeLayoutKey,
+              actionLayoutKey = merged.actionLayoutKey,
+              uiSurfaceStyle = merged.uiSurfaceStyle,
+              navBarStyle = merged.navBarStyle,
+              buttonStyle = merged.buttonStyle,
             )
           )
         }

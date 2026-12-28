@@ -145,7 +145,7 @@ fun ReferScreen(
                   .bounceScale(copyInteraction)
                   .minimumInteractiveComponentSize()
                   .clip(RoundedCornerShape(12.dp))
-                  .background(if (copiedCode) SuccessGreen else NavyMid)
+                  .background(if (copiedCode) SuccessGreen else glass.accentPrimary)
                   .clickable(interactionSource = copyInteraction, indication = null) {
                     copyToClipboard(context, "Referral Code", code)
                     copiedCode = true
