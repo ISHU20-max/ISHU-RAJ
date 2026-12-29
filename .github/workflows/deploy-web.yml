@@ -1,0 +1,69 @@
+name: Deploy Coimax Website (GitHub Pages)
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'web/**'
+      - '.github/workflows/deploy-web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy-pages:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inject public Supabase config from GitHub Secrets if needed
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = "web/config.js";
+            let rawUrl = String(process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+            let rawKey = String(process.env.SUPABASE_ANON_KEY || "").trim();
+            if (rawUrl && !rawUrl.startsWith("http") && /^[a-z0-9-]+$/i.test(rawUrl)) {
+              rawUrl = "https://" + rawUrl + ".supabase.co";
+            }
+            const existing = fs.existsSync(path) ? fs.readFileSync(path, "utf8") : "";
+            const hasPlaceholder = !existing || existing.includes("YOUR_SUPABASE_URL") || existing.includes("YOUR_SUPABASE_ANON_KEY");
+            const safeKey = rawKey && !rawKey.startsWith("sb_secret_") && !rawKey.includes("service_role");
+            if (hasPlaceholder && rawUrl.startsWith("https://") && safeKey) {
+              const out = `window.COIMAX_CONFIG = {\n  SUPABASE_URL: ${JSON.stringify(rawUrl)},\n  SUPABASE_ANON_KEY: ${JSON.stringify(rawKey)},\n  APK_DOWNLOAD_URL: "https://github.com/ISHU20-max/ISHU-RAJ/actions",\n};\n`;
+              fs.writeFileSync(path, out, "utf8");
+              console.log("Injected public Supabase config from GitHub Secrets.");
+            } else if (hasPlaceholder) {
+              console.log("::warning::web/config.js still has placeholders. Set SUPABASE_URL and public SUPABASE_ANON_KEY in GitHub Secrets or edit web/config.js.");
+            } else {
+              console.log("Using existing web/config.js values.");
+            }
+            fs.writeFileSync("web/.nojekyll", "", "utf8");
+          '
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload web folder artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
