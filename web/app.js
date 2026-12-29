@@ -53,15 +53,84 @@
     planFilter: "all",
     currentView: "home",
     tradeQty: 1,
+    chartCandles: false,
     livePrice: 100,
     priceSeries: [],
     tradeTimer: null,
+    tradeTickCount: 0,
+    depositTimer: null,
+    planCountdownTimer: null,
     scratchClaimed: false,
     scratchBusy: false,
     promoShownKey: "",
     pendingOtpEmail: "",
     pendingOtpType: "signup",
   };
+
+  // Identical deterministic market engine mirrored from Android MarketPriceEngine.kt
+  const MARKET_TICK_MS = 2200;
+  const MARKET_HISTORY_POINTS = 50;
+  function marketCurrentTick(nowMs = Date.now()) {
+    return Math.floor(nowMs / MARKET_TICK_MS);
+  }
+  function marketPriceAtTick(anchorRaw, tick) {
+    const anchor = Math.max(1.0, Number(anchorRaw || 100));
+    const t = Number(tick);
+    const macro = Math.sin(t / 137.0) * 0.14;
+    const mid = Math.sin(t / 37.0 + 1.3) * 0.08;
+    const swing = Math.cos(t / 11.0 + 0.7) * 0.035;
+    const micro = Math.sin(t / 3.7 + 2.1) * 0.014;
+    const wave = Math.sin(t * 12.9898 + 78.233) * 43758.5453;
+    const frac = ((wave % 1.0) + 1.0) % 1.0;
+    const jitter = (frac - 0.5) * 0.018;
+    const factor = Math.min(1.55, Math.max(0.55, 1.0 + macro + mid + swing + micro + jitter));
+    const raw = Math.max(1.0, anchor * factor);
+    return Math.round(raw * 100) / 100;
+  }
+  function marketHistory(anchorRaw, count = MARKET_HISTORY_POINTS, nowMs = Date.now()) {
+    const endTick = marketCurrentTick(nowMs);
+    const safeCount = Math.max(2, count);
+    const out = [];
+    for (let i = 0; i < safeCount; i++) {
+      out.push(marketPriceAtTick(anchorRaw, endTick - (safeCount - 1 - i)));
+    }
+    return out;
+  }
+  function secondsUntilMidnightIst() {
+    const istNow = new Date(Date.now() + 5.5 * 3600 * 1000);
+    const secsToday = istNow.getUTCHours() * 3600 + istNow.getUTCMinutes() * 60 + istNow.getUTCSeconds();
+    return Math.max(1, 86400 - secsToday);
+  }
+  function formatCountdown(totalSec) {
+    const s = Math.max(0, Math.floor(totalSec));
+    const hh = String(Math.floor(s / 3600)).padStart(2, "0");
+    const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+    const ss = String(s % 60).padStart(2, "0");
+    return `${hh}:${mm}:${ss}`;
+  }
+  function buildUpiPayUri(upiId, amount, appName, note) {
+    const params = new URLSearchParams();
+    params.set("pa", String(upiId || "").trim());
+    params.set("pn", String(appName || "Coimax").trim() || "Coimax");
+    if (note) {
+      params.set("tr", note);
+      params.set("tn", note);
+    }
+    if (amount > 0) params.set("am", Number(amount).toFixed(2));
+    params.set("cu", "INR");
+    return "upi://pay?" + params.toString();
+  }
+  function generateQrSvg(text) {
+    if (typeof window.qrcode !== "function") return "";
+    try {
+      const qr = window.qrcode(0, "M");
+      qr.addData(text);
+      qr.make();
+      return qr.createSvgTag({ cellSize: 4, margin: 1, scalable: true });
+    } catch (_e) {
+      return "";
+    }
+  }
 
   const $ = (id) => document.getElementById(id);
   const esc = (v) =>
@@ -145,6 +214,10 @@
     $("modalBackdrop").classList.remove("hidden");
   }
   function closeModal() {
+    if (state.depositTimer) {
+      clearInterval(state.depositTimer);
+      state.depositTimer = null;
+    }
     $("modalBackdrop").classList.add("hidden");
     $("modalContent").innerHTML = "";
   }
@@ -259,11 +332,11 @@
 
     return `<div class="card">
       <div class="plan-hdr">
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;">
           <span class="plan-name">${esc(p.name)} Plan</span>
           <span class="tag-pill ${isVip ? "vip" : ""}">${isVip ? "VIP" : "INVEST"}</span>
         </div>
-        <span class="tag-pill">${active ? "ACTIVE" : formatDuration(p)}</span>
+        <span class="plan-timer-pill" data-countdown="1">🕒 ${formatCountdown(secondsUntilMidnightIst())}</span>
       </div>
       <div class="plan-img-box">
         ${img ? `<img src="${esc(img)}" alt="${esc(p.name)}" loading="lazy" />` : `<span style="font-size:48px;">${isVip ? "👑" : "🪙"}</span>`}
@@ -311,6 +384,15 @@
         if (plan) confirmBuyPlan(plan);
       });
     });
+
+    if (!state.planCountdownTimer) {
+      state.planCountdownTimer = setInterval(() => {
+        const text = "🕒 " + formatCountdown(secondsUntilMidnightIst());
+        document.querySelectorAll("[data-countdown]").forEach((el) => {
+          el.textContent = text;
+        });
+      }, 1000);
+    }
   }
 
   function confirmBuyPlan(plan) {
@@ -382,25 +464,111 @@
   }
 
   function openDepositModal() {
-    const upi = state.appConfig.upi_id || "";
+    const upi = String(state.appConfig.upi_id || "").trim();
+    const appName = state.appConfig.app_name || "Coimax";
     const min = Number(state.appConfig.min_dep || 100);
     const max = Number(state.appConfig.max_dep || 1000000);
+    const defaultAmt = Math.min(max, Math.max(min, 500));
+    const uidShort = String((state.profile && state.profile.uid) || "CMX").replace(/[^A-Za-z0-9]/g, "").slice(0, 6).toUpperCase();
+    const payNote = `CMX${uidShort}${String(Date.now()).slice(-4)}`;
+    const presets = [100, 300, 500, 1000, 2000, 5000, 10000].filter((v) => v >= min && v <= max).slice(0, 6);
+
     showModal(`
-      <div class="modal-hdr"><h3>Deposit Funds</h3><button class="close-btn" id="mClose">✕</button></div>
-      <p style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">Send payment via UPI to the ID below, then submit your 12-digit UTR.</p>
-      <div style="display:flex;justify-content:space-between;align-items:center;background:var(--input-bg);padding:11px 12px;border-radius:12px;margin-bottom:12px;">
-        <b style="font-size:13.5px;word-break:break-all;">${esc(upi || "Ask admin for UPI")}</b>
-        <button class="link-btn" type="button" id="copyUpiBtn">Copy</button>
+      <div class="modal-hdr"><h3>Deposit Funds</h3><button class="close-btn" id="mClose" type="button">✕</button></div>
+      <p class="modal-sub" style="font-size:12.5px;line-height:1.45;margin-bottom:10px;">
+        Choose an amount, pay via <b>Dynamic QR</b> or <b>UPI App</b>, then submit your 12-digit UTR.
+      </p>
+      ${
+        presets.length
+          ? `<div class="amt-chip-grid" id="depPresetGrid">${presets
+              .map((v) => `<button type="button" class="amt-chip ${v === defaultAmt ? "active" : ""}" data-dep-amt="${v}">${rupee(v)}</button>`)
+              .join("")}</div>`
+          : ""
+      }
+      <div class="field">
+        <label for="depAmt">Amount (${rupee(min)} – ${rupee(max)})</label>
+        <input id="depAmt" type="number" inputmode="numeric" min="${min}" max="${max}" value="${defaultAmt}" placeholder="Enter amount" />
       </div>
-      <div class="field"><label>Amount (${rupee(min)} – ${rupee(max)})</label><input id="depAmt" type="number" min="${min}" max="${max}" placeholder="e.g. 500" /></div>
-      <div class="field"><label>UTR / Reference ID</label><input id="depUtr" type="text" placeholder="Enter transaction UTR" /></div>
+      ${
+        upi
+          ? `<div class="qr-card">
+               <div class="qr-svg-wrap" id="depQrWrap"></div>
+               <span class="qr-amt-badge" id="depQrBadge">Scan to pay ${rupee(defaultAmt)}</span>
+             </div>
+             <a id="depDirectUpiBtn" href="#" class="btn" style="text-decoration:none;margin-bottom:8px;">
+               ⚡ Pay Directly via UPI App
+             </a>
+             <p class="modal-sub" style="font-size:11px;text-align:center;margin-bottom:10px;">
+               Works with PhonePe, GPay, Paytm, FamPay &amp; BHIM
+             </p>
+             <div id="depTimerBar" class="pay-timer-bar hidden">
+               <span>Complete payment &amp; paste UTR</span>
+               <span id="depTimerText">05:00</span>
+             </div>`
+          : ""
+      }
+      <div class="upi-box">
+        <div><small style="display:block;font-size:10px;font-weight:700;opacity:0.75;">UPI ID</small><b>${esc(upi || "Ask admin for UPI")}</b></div>
+        <button class="copy-pill" type="button" id="copyUpiBtn">Copy</button>
+      </div>
+      <div class="field">
+        <label for="depUtr">UTR / 12-Digit Reference ID</label>
+        <input id="depUtr" type="text" placeholder="Enter transaction UTR" />
+      </div>
       <button class="btn btn-success" id="depSubmitBtn" type="button">Submit Deposit Request</button>
     `);
+
+    const updateQrAndUpi = () => {
+      const amt = Math.max(0, Number($("depAmt").value || 0));
+      document.querySelectorAll("[data-dep-amt]").forEach((btn) => {
+        btn.classList.toggle("active", Number(btn.dataset.depAmt) === amt);
+      });
+      if (!upi) return;
+      const uri = buildUpiPayUri(upi, amt, appName, payNote);
+      const qrSvg = generateQrSvg(uri);
+      const wrap = $("depQrWrap");
+      if (wrap) {
+        wrap.innerHTML = qrSvg || `<p style="font-size:11.5px;text-align:center;color:#475569;padding:8px;">Tap Pay via UPI or copy UPI ID below</p>`;
+      }
+      if ($("depQrBadge")) $("depQrBadge").textContent = amt > 0 ? `Scan to pay ${rupee(amt)}` : "Scan to pay via UPI";
+      if ($("depDirectUpiBtn")) $("depDirectUpiBtn").href = uri;
+    };
+
+    updateQrAndUpi();
+    $("depAmt").addEventListener("input", updateQrAndUpi);
+    document.querySelectorAll("[data-dep-amt]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("depAmt").value = btn.dataset.depAmt;
+        updateQrAndUpi();
+      });
+    });
+
+    if ($("depDirectUpiBtn")) {
+      $("depDirectUpiBtn").addEventListener("click", (e) => {
+        const amt = Number($("depAmt").value || 0);
+        if (amt < min || amt > max) {
+          e.preventDefault();
+          toast(`Enter amount between ${rupee(min)} and ${rupee(max)}.`);
+          return;
+        }
+        $("depTimerBar").classList.remove("hidden");
+        let secs = 300;
+        if (state.depositTimer) clearInterval(state.depositTimer);
+        state.depositTimer = setInterval(() => {
+          secs = Math.max(0, secs - 1);
+          const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+          const ss = String(secs % 60).padStart(2, "0");
+          if ($("depTimerText")) $("depTimerText").textContent = `${mm}:${ss}`;
+          if (secs === 0) clearInterval(state.depositTimer);
+        }, 1000);
+        toast("Opening UPI app… paste UTR after paying.");
+      });
+    }
+
     $("mClose").onclick = closeModal;
     $("copyUpiBtn").onclick = () => {
       if (upi) {
-        navigator.clipboard.writeText(upi);
-        toast("UPI ID copied!");
+        navigator.clipboard.writeText(upi).then(() => toast("UPI ID copied!")).catch(() => toast("Copy manually: " + upi));
       }
     };
     $("depSubmitBtn").onclick = async () => {
@@ -425,14 +593,58 @@
     const bal = Number((state.userState && state.userState.balance) || 0);
     const min = Number(state.appConfig.min_wit || 300);
     const max = Number(state.appConfig.max_wit || 1000000);
-    const saved = (state.profile && state.profile.saved_upi) || "";
+    const maxWithdrawable = Math.floor(Math.min(bal, max));
+    const saved = String((state.profile && state.profile.saved_upi) || "").trim();
+    const presets = [300, 500, 1000, 2000, 5000].filter((v) => v >= min && v <= max);
+
     showModal(`
-      <div class="modal-hdr"><h3>Withdraw Funds</h3><button class="close-btn" id="mClose">✕</button></div>
-      <p style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">Available Balance: <b>${rupee(bal)}</b></p>
-      <div class="field"><label>Amount (${rupee(min)} – ${rupee(max)})</label><input id="witAmt" type="number" min="${min}" max="${max}" placeholder="e.g. 500" /></div>
-      <div class="field"><label>Your UPI ID</label><input id="witUpi" type="text" value="${esc(saved)}" placeholder="yourname@upi" /></div>
+      <div class="modal-hdr"><h3>Withdraw Funds</h3><button class="close-btn" id="mClose" type="button">✕</button></div>
+      <div class="bal-highlight-card">
+        <div>
+          <small>Available Balance</small>
+          <b>${rupee(bal)}</b>
+        </div>
+        <button type="button" class="max-pill-btn" id="witMaxBtn">Max</button>
+      </div>
+      ${
+        presets.length
+          ? `<div class="amt-chip-grid">${presets
+              .map((v) => `<button type="button" class="amt-chip" data-wit-amt="${v}">${rupee(v)}</button>`)
+              .join("")}<button type="button" class="amt-chip" data-wit-amt="${maxWithdrawable}">All</button></div>`
+          : ""
+      }
+      <div class="field">
+        <label for="witAmt">Amount (${rupee(min)} – ${rupee(max)})</label>
+        <input id="witAmt" type="number" inputmode="numeric" min="${min}" max="${max}" placeholder="e.g. ${min}" />
+      </div>
+      <div class="field">
+        <label for="witUpi">Your UPI ID ${saved ? '<span class="saved-badge">Saved</span>' : ""}</label>
+        <input id="witUpi" type="text" value="${esc(saved)}" placeholder="yourname@upi" />
+      </div>
+      <p class="modal-sub" style="font-size:11.5px;line-height:1.4;margin:2px 0 12px;">
+        Requests are reviewed quickly and transferred directly to your UPI ID.
+      </p>
       <button class="btn" id="witSubmitBtn" type="button">Request Withdrawal</button>
     `);
+
+    const syncChips = () => {
+      const amt = Number($("witAmt").value || 0);
+      document.querySelectorAll("[data-wit-amt]").forEach((b) => {
+        b.classList.toggle("active", amt > 0 && Number(b.dataset.witAmt) === amt);
+      });
+    };
+    $("witAmt").addEventListener("input", syncChips);
+    document.querySelectorAll("[data-wit-amt]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const val = Number(b.dataset.witAmt || 0);
+        $("witAmt").value = val > 0 ? String(val) : "";
+        syncChips();
+      });
+    });
+    $("witMaxBtn").onclick = () => {
+      $("witAmt").value = maxWithdrawable > 0 ? String(maxWithdrawable) : "";
+      syncChips();
+    };
     $("mClose").onclick = closeModal;
     $("witSubmitBtn").onclick = async () => {
       const amount = Number($("witAmt").value || 0);
@@ -601,42 +813,66 @@
     }
   }
 
-  // Market / Live Trade Chart (Green Profit / Red Loss)
+  // Market / Live Trade Chart — synchronized identically with Android MarketPriceEngine.kt
   function seedPriceSeries() {
-    const base = Number(state.appConfig.trade_price || 100);
-    state.livePrice = base;
-    state.priceSeries = [];
-    let p = base;
-    for (let i = 0; i < 28; i++) {
-      p = Math.max(10, p * (1 + (Math.random() - 0.49) * 0.015));
-      state.priceSeries.push(Number(p.toFixed(2)));
+    const anchor = Math.max(1, Number(state.appConfig.trade_price || 100));
+    const isManual = String(state.appConfig.trade_mode || "auto").toLowerCase() === "manual";
+    if (isManual) {
+      state.priceSeries = Array(MARKET_HISTORY_POINTS).fill(anchor);
+      state.livePrice = anchor;
+    } else {
+      state.priceSeries = marketHistory(anchor, MARKET_HISTORY_POINTS);
+      state.livePrice = state.priceSeries[state.priceSeries.length - 1];
     }
-    state.livePrice = state.priceSeries[state.priceSeries.length - 1];
   }
 
   function renderMarketStats() {
-    if (!state.priceSeries.length) return;
-    const first = state.priceSeries[0];
+    if (!state.priceSeries.length) seedPriceSeries();
+    const series = state.priceSeries;
+    const first = series[0];
     const curr = state.livePrice;
+    const high = Math.max(...series);
+    const low = Math.min(...series);
     const pct = first > 0 ? ((curr - first) / first) * 100 : 0;
-    const isProfit = curr >= first;
-    $("marketPrice").textContent = rupee2(curr);
-    $("marketPrice").style.color = isProfit ? "var(--success)" : "var(--danger)";
-    $("marketDelta").textContent = `${isProfit ? "+" : ""}${pct.toFixed(2)}%`;
-    $("marketDelta").className = "status-pill " + (isProfit ? "status-approved" : "status-rejected");
-    $("marketHoldings").textContent = String((state.userState && state.userState.coin_qty) || 0);
-    $("marketWallet").textContent = rupee((state.userState && state.userState.balance) || 0);
-    $("tradeQtyVal").textContent = String(state.tradeQty);
-    $("tradeOrderTotal").textContent = `Total: ${rupee2(curr * state.tradeQty)}`;
-    drawTradeChart(isProfit);
+    const isUp = curr >= first;
+
+    const st = state.userState || {};
+    const qtyHeld = Number(st.coin_qty || 0);
+    const costHeld = Number(st.coin_cost || 0);
+    const bal = Number(st.balance || 0);
+    const pnl = qtyHeld > 0 ? qtyHeld * curr - costHeld : 0;
+    const chartIsProfit = qtyHeld > 0 ? pnl >= 0 : isUp;
+
+    $("marketPrice").textContent = "₹" + curr.toFixed(1);
+    $("marketDelta").textContent = `${isUp ? "+" : "−"}${Math.abs(pct).toFixed(2)}%`;
+    $("marketDelta").className = "status-pill " + (isUp ? "status-approved" : "status-rejected");
+    if ($("marketHigh")) $("marketHigh").textContent = "₹" + high.toFixed(1);
+    if ($("marketLow")) $("marketLow").textContent = "₹" + low.toFixed(1);
+    if ($("marketOpen")) $("marketOpen").textContent = "₹" + first.toFixed(1);
+    $("marketHoldings").textContent = String(qtyHeld);
+    $("marketWallet").textContent = rupee(bal);
+    if ($("marketPnl")) {
+      $("marketPnl").textContent = (pnl >= 0 ? "+" : "−") + rupee(Math.abs(pnl));
+      $("marketPnl").style.color = pnl >= 0 ? "var(--success)" : "var(--danger)";
+    }
+    if ($("chartBox")) $("chartBox").classList.toggle("loss", !chartIsProfit);
+    if ($("chartLineBtn")) $("chartLineBtn").classList.toggle("active", !state.chartCandles);
+    if ($("chartCandlesBtn")) $("chartCandlesBtn").classList.toggle("active", state.chartCandles);
+
+    if ($("tradeQtyInput") && document.activeElement !== $("tradeQtyInput")) {
+      $("tradeQtyInput").value = String(state.tradeQty);
+    }
+    const avgTxt = qtyHeld > 0 ? ` · Avg ₹${(costHeld / Math.max(1, qtyHeld)).toFixed(1)}` : "";
+    $("tradeOrderTotal").textContent = `${state.tradeQty} coins ≈ ${rupee2(curr * state.tradeQty)}${avgTxt}`;
+    drawTradeChart(chartIsProfit);
   }
 
   function drawTradeChart(isProfit) {
     const canvas = $("tradeChart");
     if (!canvas) return;
     const rect = canvas.parentElement.getBoundingClientRect();
-    const w = Math.max(240, Math.round(rect.width || 360));
-    const h = 190;
+    const w = Math.max(240, Math.round(rect.width || 360) - 8);
+    const h = 188;
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext("2d");
@@ -647,12 +883,51 @@
     const min = Math.min(...data) * 0.996;
     const max = Math.max(...data) * 1.004;
     const span = Math.max(0.01, max - min);
-    const stroke = isProfit ? "#10b981" : "#ef4444";
+    const toY = (v) => h - 16 - ((v - min) / span) * (h - 32);
 
+    // Subtle horizontal grid lines
+    ctx.strokeStyle = state.dark ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.06)";
+    ctx.lineWidth = 1;
+    for (let g = 1; g <= 3; g++) {
+      const gy = (h / 4) * g;
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(w, gy);
+      ctx.stroke();
+    }
+
+    if (state.chartCandles) {
+      const count = Math.min(24, data.length - 1);
+      const startIdx = data.length - count - 1;
+      const step = w / count;
+      const bodyW = Math.max(4, step * 0.56);
+      for (let i = 0; i < count; i++) {
+        const open = data[startIdx + i];
+        const close = data[startIdx + i + 1];
+        const cHigh = Math.max(open, close) + span * 0.025;
+        const cLow = Math.min(open, close) - span * 0.025;
+        const x = i * step + step / 2;
+        const bull = close >= open;
+        const color = bull ? "#10b981" : "#ef4444";
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(x, toY(cHigh));
+        ctx.lineTo(x, toY(cLow));
+        ctx.stroke();
+        const top = Math.min(toY(open), toY(close));
+        const bh = Math.max(3, Math.abs(toY(close) - toY(open)));
+        ctx.fillStyle = color;
+        ctx.fillRect(x - bodyW / 2, top, bodyW, bh);
+      }
+      return;
+    }
+
+    const stroke = isProfit ? "#10b981" : "#ef4444";
     ctx.beginPath();
     data.forEach((v, i) => {
       const x = (i / (data.length - 1)) * w;
-      const y = h - 18 - ((v - min) / span) * (h - 36);
+      const y = toY(v);
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
@@ -661,29 +936,47 @@
     ctx.lineJoin = "round";
     ctx.stroke();
 
+    // Terminal glowing dot
+    const lastX = w - 2;
+    const lastY = toY(data[data.length - 1]);
     ctx.lineTo(w, h);
     ctx.lineTo(0, h);
     ctx.closePath();
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, isProfit ? "rgba(16,185,129,0.34)" : "rgba(239,68,68,0.34)");
+    g.addColorStop(0, isProfit ? "rgba(16,185,129,0.34)" : "rgba(239,68,68,0.30)");
     g.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = g;
     ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(lastX, lastY, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#fff";
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
   }
 
   function startMarketChart() {
-    if (!state.priceSeries.length) seedPriceSeries();
+    seedPriceSeries();
     renderMarketStats();
     stopMarketChart();
-    if (String(state.appConfig.trade_mode || "auto").toLowerCase() !== "manual") {
-      state.tradeTimer = setInterval(() => {
-        const next = Math.max(10, state.livePrice * (1 + (Math.random() - 0.495) * 0.016));
-        state.livePrice = Number(next.toFixed(2));
-        state.priceSeries.push(state.livePrice);
-        if (state.priceSeries.length > 32) state.priceSeries.shift();
-        if (state.currentView === "market") renderMarketStats();
-      }, 2200);
-    }
+    state.tradeTickCount = 0;
+    state.tradeTimer = setInterval(async () => {
+      state.tradeTickCount++;
+      const isManual = String(state.appConfig.trade_mode || "auto").toLowerCase() === "manual";
+      if (sb && (isManual || state.tradeTickCount % 4 === 0)) {
+        try {
+          const { data } = await sb.from("app_config").select("trade_price,trade_mode").eq("id", 1).maybeSingle();
+          if (data) {
+            state.appConfig.trade_price = data.trade_price;
+            state.appConfig.trade_mode = data.trade_mode;
+          }
+        } catch (_e) {}
+      }
+      seedPriceSeries();
+      if (state.currentView === "market") renderMarketStats();
+    }, MARKET_TICK_MS);
   }
   function stopMarketChart() {
     if (state.tradeTimer) {
@@ -838,9 +1131,36 @@
     renderMarketStats();
   };
   $("qtyPlusBtn").onclick = () => {
-    state.tradeQty = Math.min(1000, state.tradeQty + 1);
+    state.tradeQty = Math.min(10000, state.tradeQty + 1);
     renderMarketStats();
   };
+  if ($("tradeQtyInput")) {
+    $("tradeQtyInput").addEventListener("input", () => {
+      const v = Math.floor(Number($("tradeQtyInput").value || 1));
+      state.tradeQty = Math.min(10000, Math.max(1, isNaN(v) ? 1 : v));
+      renderMarketStats();
+    });
+  }
+  document.querySelectorAll("[data-qty]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const q = btn.dataset.qty;
+      if (q === "max") {
+        const bal = Number((state.userState && state.userState.balance) || 0);
+        const held = Number((state.userState && state.userState.coin_qty) || 0);
+        const affordable = Math.floor(bal / Math.max(1, state.livePrice));
+        state.tradeQty = Math.max(1, affordable > 0 ? affordable : held);
+      } else {
+        state.tradeQty = Math.max(1, Number(q));
+      }
+      if ($("tradeQtyInput")) $("tradeQtyInput").value = String(state.tradeQty);
+      renderMarketStats();
+    });
+  });
+  if ($("chartLineBtn")) $("chartLineBtn").onclick = () => { state.chartCandles = false; renderMarketStats(); };
+  if ($("chartCandlesBtn")) $("chartCandlesBtn").onclick = () => { state.chartCandles = true; renderMarketStats(); };
+  ["authApkLink", "profileApkLink"].forEach((id) => {
+    if ($(id)) $(id).addEventListener("click", () => toast("Downloading latest Coimax.apk…"));
+  });
   $("buyCoinBtn").onclick = () => executeTrade(true);
   $("sellCoinBtn").onclick = () => executeTrade(false);
   $("logoutBtn").onclick = async () => {

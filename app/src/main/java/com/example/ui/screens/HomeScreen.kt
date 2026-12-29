@@ -414,14 +414,15 @@ private fun NextIncomeCountdownBadge(
   val glass = LocalCoimaxGlass.current
   val formatted = CoimaxFormat.formatCountdown(secondsLeft)
   val bgColors =
-    if (isGold) (if (glass.isDark) listOf(GoldSoftDark, GoldSoftDark) else listOf(GoldSoftBg, GoldSoftBgEnd))
-    else listOf(glass.chipBg, glass.accentGlow.copy(alpha = if (glass.isDark) 0.25f else 0.45f))
-  val tint = if (isGold) (if (glass.isDark) GoldLight else GoldAccent) else glass.accentText
+    if (glass.isDark) listOf(Color(0xFF0C4A6E).copy(alpha = 0.72f), Color(0xFF075985).copy(alpha = 0.56f))
+    else listOf(Color(0xFFE0F2FE), Color(0xFFBAE6FD))
+  val borderColor = if (glass.isDark) Color(0xFF38BDF8).copy(alpha = 0.55f) else Color(0xFF0284C7).copy(alpha = 0.35f)
+  val tint = if (glass.isDark) Color(0xFF7DD3FC) else Color(0xFF0369A1)
   val pillShape = RoundedCornerShape(14.dp)
 
   Row(
     modifier = modifier.clip(pillShape).background(Brush.linearGradient(bgColors))
-      .border(1.dp, glass.glassBorderTop, pillShape)
+      .border(1.dp, borderColor, pillShape)
       .padding(horizontal = 9.dp, vertical = 5.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(4.dp),

@@ -8,6 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 </head>
 <body>
   <div class="ambient-orbs" aria-hidden="true">
@@ -157,10 +158,10 @@
         </div>
 
         <div class="quick-grid">
-          <button class="q-tile" type="button" data-open="deposit"><div class="q-icon">⬇</div><span>Deposit</span></button>
-          <button class="q-tile" type="button" data-open="withdraw"><div class="q-icon">⬆</div><span>Withdraw</span></button>
-          <button class="q-tile" type="button" data-tab="plans"><div class="q-icon">📦</div><span>Plans</span></button>
-          <button class="q-tile" type="button" data-tab="team"><div class="q-icon">👥</div><span>Refer</span></button>
+          <button class="q-tile q-deposit" type="button" data-open="deposit"><div class="q-icon">⬇</div><span>Deposit</span></button>
+          <button class="q-tile q-withdraw" type="button" data-open="withdraw"><div class="q-icon">⬆</div><span>Withdraw</span></button>
+          <button class="q-tile q-plans" type="button" data-tab="plans"><div class="q-icon">📦</div><span>Plans</span></button>
+          <button class="q-tile q-refer" type="button" data-tab="team"><div class="q-icon">👥</div><span>Refer</span></button>
         </div>
 
         <div class="section-hdr">
@@ -287,24 +288,41 @@
           <h2>Live Market</h2>
         </div>
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:baseline;">
-            <div>
-              <span style="font-size:12px;color:var(--muted);">Current Price</span>
-              <div style="font-size:30px;font-weight:900;" id="marketPrice">₹100.00</div>
-            </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span class="live-market-pill"><span class="pulse-dot"></span> LIVE MARKET</span>
             <span class="status-pill status-approved" id="marketDelta">+0.00%</span>
           </div>
-          <div class="chart-box"><canvas id="tradeChart"></canvas></div>
-          <div class="mini-stats">
-            <div class="mini-stat"><span>🪙</span><div><b id="marketHoldings">0</b><span>Holdings</span></div></div>
-            <div class="mini-stat"><span>👛</span><div><b id="marketWallet">₹0</b><span>Wallet</span></div></div>
+          <div style="text-align:center;margin-bottom:10px;">
+            <span style="font-size:12px;font-weight:600;color:var(--muted);">CMX / INR Index</span>
+            <div style="font-size:34px;font-weight:900;letter-spacing:-0.6px;margin-top:2px;" id="marketPrice">₹100.00</div>
+          </div>
+          <div class="market-stats-strip">
+            <div><small>24h High</small><b id="marketHigh" style="color:var(--success);">₹0.00</b></div>
+            <div><small>24h Low</small><b id="marketLow" style="color:var(--danger);">₹0.00</b></div>
+            <div><small>Open</small><b id="marketOpen">₹0.00</b></div>
+          </div>
+          <div class="seg-row">
+            <button type="button" class="seg-btn active" id="chartLineBtn">Line</button>
+            <button type="button" class="seg-btn" id="chartCandlesBtn">Candles</button>
+          </div>
+          <div class="chart-box" id="chartBox"><canvas id="tradeChart"></canvas></div>
+          <div class="market-stats-strip" style="margin-top:10px;">
+            <div><small>Balance</small><b id="marketWallet">₹0</b></div>
+            <div><small>Holdings</small><b id="marketHoldings">0</b></div>
+            <div><small>P/L</small><b id="marketPnl">₹0</b></div>
+          </div>
+          <div class="qty-chip-row">
+            <button type="button" class="qty-chip" data-qty="1">1</button>
+            <button type="button" class="qty-chip" data-qty="5">5</button>
+            <button type="button" class="qty-chip" data-qty="10">10</button>
+            <button type="button" class="qty-chip" data-qty="max">Max</button>
           </div>
           <div class="qty-row">
             <button class="qty-btn" type="button" id="qtyMinusBtn">−</button>
-            <div class="qty-val" id="tradeQtyVal">1</div>
+            <input class="qty-input" id="tradeQtyInput" type="number" min="1" max="10000" value="1" inputmode="numeric" aria-label="Quantity" />
             <button class="qty-btn" type="button" id="qtyPlusBtn">+</button>
           </div>
-          <div style="text-align:center;font-size:12.5px;color:var(--muted);margin-bottom:10px;" id="tradeOrderTotal">Total: ₹100.00</div>
+          <div style="text-align:center;font-size:12.5px;color:var(--muted);margin-bottom:10px;font-weight:600;" id="tradeOrderTotal">Total: ₹100.00</div>
           <div class="action-pair" style="margin-top:0;">
             <button class="btn btn-buy" type="button" id="buyCoinBtn">Buy</button>
             <button class="btn btn-danger" type="button" id="sellCoinBtn">Sell</button>

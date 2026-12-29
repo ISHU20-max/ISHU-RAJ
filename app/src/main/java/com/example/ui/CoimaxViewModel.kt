@@ -135,8 +135,12 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
       val needsAdminSetup =
         if (repo.backendMode == BackendMode.LOCAL_PREVIEW) !repo.hasLocalAdminPasscode() else false
 
-      val loadedPrice = cfg.tradePrice.coerceIn(1.0, 10_000_000.0)
-      val initialHistory = buildInitialHistory(loadedPrice)
+      val loadedAnchor = cfg.tradePrice.coerceIn(1.0, 10_000_000.0)
+      val autoMode = cfg.tradeMode != "manual"
+      val initialHistory =
+        if (autoMode) MarketPriceEngine.history(loadedAnchor, 42)
+        else List(42) { loadedAnchor }
+      val loadedPrice = initialHistory.last()
 
       _uiState.update {
         it.copy(
@@ -145,7 +149,7 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
           hideBalance = hide,
           darkMode = dark,
           rememberMe = remember,
-          isAutoTradeMode = cfg.tradeMode != "manual",
+          isAutoTradeMode = autoMode,
           currentPrice = loadedPrice,
           priceHistory = initialHistory,
           adminNeedsSetup = needsAdminSetup,
@@ -172,22 +176,13 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
     }
   }
 
-  private fun buildInitialHistory(anchor: Double): List<Double> {
-    var p = anchor
-    val out = MutableList(42) { anchor }
-    for (i in 0 until 42) {
-      p = (p * (1.0 + (Random.nextDouble() - 0.5) * 0.03)).coerceIn(anchor * 0.78, anchor * 1.22)
-      out[i] = (p * 100.0).roundToInt() / 100.0
-    }
-    out[out.lastIndex] = anchor
-    return out
-  }
-
   private fun startPriceTicker() {
     viewModelScope.launch {
       var lastDay = CoimaxFormat.todayKeyIst()
+      var tickCount = 0
       while (true) {
-        delay(2_200L)
+        delay(MarketPriceEngine.TICK_MS)
+        tickCount++
         val state = _uiState.value
         val activeUser = state.user ?: continue
         val today = CoimaxFormat.todayKeyIst()
@@ -195,41 +190,34 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
           lastDay = today
           runCatching { refreshAllForUser(activeUser.id) }
         }
-        if (!state.isAutoTradeMode) {
-          // Manual price mode: keep price synced to admin's configured trade price
-          if (state.backendMode == BackendMode.SUPABASE_LIVE) {
-            runCatching {
-              val cfg = repo.getConfig()
-              val live = cfg.tradePrice.coerceAtLeast(1.0)
-              _uiState.update { st ->
-                st.copy(
-                  config = cfg,
-                  currentPrice = live,
-                  priceHistory = (st.priceHistory + live).takeLast(50),
-                )
-              }
-            }
-          } else {
-            val fixed = state.config.tradePrice.coerceAtLeast(1.0)
-            if (state.currentPrice != fixed) {
-              _uiState.update { st ->
-                st.copy(currentPrice = fixed, priceHistory = (st.priceHistory + fixed).takeLast(50))
-              }
-            }
+        // Pull fresh app_config periodically so admin trade_price / trade_mode updates sync live
+        var latestConfig = state.config
+        if (state.backendMode == BackendMode.SUPABASE_LIVE && (!state.isAutoTradeMode || tickCount % 4 == 0)) {
+          runCatching {
+            val cfg = repo.getConfig()
+            latestConfig = cfg
           }
-        } else {
-          // Auto Live mode: smoothly tick around the anchor price
-          val anchor = state.config.tradePrice.coerceAtLeast(1.0)
-          val minP = max(1.0, anchor * 0.55)
-          val maxP = anchor * 1.55
-          val cur = state.currentPrice.coerceIn(minP, maxP)
-          val next =
-            min(maxP, max(minP, cur * (1.0 + (Random.nextDouble() - 0.5) * 0.06)))
-              .let { (it * 100.0).roundToInt() / 100.0 }
+        }
+        val autoMode = latestConfig.tradeMode != "manual" && state.isAutoTradeMode
+        if (!autoMode) {
+          val fixed = latestConfig.tradePrice.coerceAtLeast(1.0)
           _uiState.update { st ->
             st.copy(
-              currentPrice = next,
-              priceHistory = (st.priceHistory + next).takeLast(50),
+              config = latestConfig,
+              currentPrice = fixed,
+              priceHistory = (st.priceHistory + fixed).takeLast(MarketPriceEngine.HISTORY_POINTS),
+            )
+          }
+        } else {
+          // Deterministic shared market tick synchronized identically with web/app.js
+          val anchor = latestConfig.tradePrice.coerceAtLeast(1.0)
+          val syncedHistory = MarketPriceEngine.history(anchor, MarketPriceEngine.HISTORY_POINTS)
+          val syncedPrice = syncedHistory.last()
+          _uiState.update { st ->
+            st.copy(
+              config = latestConfig,
+              currentPrice = syncedPrice,
+              priceHistory = syncedHistory,
             )
           }
         }
@@ -281,11 +269,15 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
 
   fun setAutoTradeMode(auto: Boolean) {
     _uiState.update { st ->
-      val nextPrice = if (auto) st.currentPrice else st.config.tradePrice.coerceAtLeast(1.0)
+      val anchor = st.config.tradePrice.coerceAtLeast(1.0)
+      val nextHistory =
+        if (auto) MarketPriceEngine.history(anchor, MarketPriceEngine.HISTORY_POINTS)
+        else (st.priceHistory + anchor).takeLast(MarketPriceEngine.HISTORY_POINTS)
+      val nextPrice = if (auto) nextHistory.last() else anchor
       st.copy(
         isAutoTradeMode = auto,
         currentPrice = nextPrice,
-        priceHistory = if (auto) st.priceHistory else (st.priceHistory + nextPrice).takeLast(50),
+        priceHistory = nextHistory,
       )
     }
   }
