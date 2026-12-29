@@ -1,321 +1,358 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light" data-surface="liquid_glass" data-btn="liquid_glass" data-nav="1">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Coimax — Join &amp; Refer Portal</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0369a1" />
+  <title>Coimax — Invest, Trade &amp; Rewards</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <style>
-    :root {
-      --bg1: #e6f2ff;
-      --bg2: #f4f9ff;
-      --card: rgba(255, 255, 255, 0.78);
-      --border: rgba(255, 255, 255, 0.92);
-      --text: #0b2545;
-      --muted: #58718c;
-      --accent: #0ea5e9;
-      --accent2: #0369a1;
-      --success: #10b981;
-      --danger: #ef4444;
-      --input: #f0f6fc;
-    }
-    [data-theme="dark"] {
-      --bg1: #040d1b;
-      --bg2: #0b1c36;
-      --card: rgba(16, 36, 66, 0.72);
-      --border: rgba(92, 225, 255, 0.22);
-      --text: #edf6ff;
-      --muted: #93b3d6;
-      --accent: #38bdf8;
-      --accent2: #0ea5e9;
-      --input: rgba(10, 26, 48, 0.85);
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body {
-      min-height: 100vh;
-      background: radial-gradient(circle at top left, var(--accent) -60%, var(--bg1) 38%, var(--bg2) 100%);
-      color: var(--text);
-      padding: 20px 14px 48px;
-      display: flex;
-      justify-content: center;
-      transition: background 0.3s ease, color 0.3s ease;
-    }
-    .shell { width: 100%; max-width: 440px; }
-    .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; }
-    .logo-dot {
-      width: 38px; height: 38px; border-radius: 12px;
-      background: linear-gradient(135deg, #0ea5e9, #0b2545);
-      display: grid; place-items: center; color: #fff; font-weight: 900;
-      box-shadow: 0 8px 20px rgba(14,165,233,0.35);
-    }
-    .theme-btn {
-      border: 1px solid var(--border); background: var(--card); color: var(--text);
-      border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 700;
-      cursor: pointer; backdrop-filter: blur(16px);
-    }
-    .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 24px; padding: 20px; margin-bottom: 14px;
-      backdrop-filter: blur(20px);
-      box-shadow: 0 18px 42px rgba(4, 19, 43, 0.14);
-    }
-    .badge {
-      display: inline-flex; align-items: center; gap: 6px;
-      background: rgba(16,185,129,0.14); color: var(--success);
-      font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 999px;
-      margin-bottom: 10px;
-    }
-    .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--success); animation: pulse 1.4s infinite; }
-    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,.7); } 70% { box-shadow: 0 0 0 9px rgba(16,185,129,0); } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
-    h1 { font-size: 22px; margin-bottom: 6px; }
-    .sub { font-size: 13px; color: var(--muted); line-height: 1.45; margin-bottom: 16px; }
-    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
-    .tab {
-      flex: 1; padding: 10px; border-radius: 12px; border: none; font-weight: 700;
-      cursor: pointer; background: var(--input); color: var(--muted); transition: transform .12s ease;
-    }
-    .tab.active { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; }
-    label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin: 10px 0 4px; }
-    input {
-      width: 100%; padding: 12px 14px; border-radius: 12px;
-      border: 1px solid var(--border); background: var(--input); color: var(--text);
-      font-size: 14px; outline: none;
-    }
-    .btn {
-      width: 100%; margin-top: 14px; padding: 13px; border-radius: 14px; border: none;
-      background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff;
-      font-weight: 800; font-size: 15px; cursor: pointer;
-      box-shadow: 0 10px 22px rgba(14,165,233,0.28);
-      transition: transform .12s ease;
-    }
-    .btn:active { transform: scale(0.97); }
-    .btn.green { background: linear-gradient(135deg, #10b981, #059669); }
-    .btn.outline { background: transparent; border: 1.5px solid var(--accent); color: var(--accent); box-shadow: none; }
-    .msg { font-size: 13px; margin-top: 10px; padding: 10px 12px; border-radius: 10px; display: none; }
-    .msg.err { display: block; background: rgba(239,68,68,0.14); color: var(--danger); }
-    .msg.ok { display: block; background: rgba(16,185,129,0.14); color: var(--success); }
-    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
-    .stat { background: var(--input); border-radius: 14px; padding: 12px; text-align: center; }
-    .stat b { display: block; font-size: 18px; }
-    .stat span { font-size: 11px; color: var(--muted); }
-    .ref-box {
-      display: flex; justify-content: space-between; align-items: center;
-      background: var(--input); border-radius: 14px; padding: 12px; margin-top: 8px;
-    }
-    .hidden { display: none !important; }
-    .note { text-align: center; font-size: 12px; color: var(--muted); margin-top: 12px; }
-    .plan-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
-    .plan-row:last-child { border-bottom: none; }
-  </style>
 </head>
-<body data-theme="dark">
-  <div class="shell">
-    <div class="topbar">
-      <div class="brand">
-        <div class="logo-dot">C</div>
-        <span id="appName">Coimax</span>
-      </div>
-      <button class="theme-btn" id="themeBtn">☀ Light</button>
-    </div>
-
-    <div class="card" id="authCard">
-      <div class="badge"><span class="pulse"></span> Connected Portal</div>
-      <h1>Join Coimax</h1>
-      <p class="sub" id="refBanner">Sign up or sign in to access your Coimax account, referral rewards, and live market updates.</p>
-
-      <div class="tabs">
-        <button class="tab active" id="tabSignup">Sign Up</button>
-        <button class="tab" id="tabLogin">Sign In</button>
-      </div>
-
-      <form id="authForm">
-        <div id="signupFields">
-          <label>Full Name (permanent)</label>
-          <input id="nameInput" type="text" placeholder="Enter your full name" />
-        </div>
-        <label>Email Address</label>
-        <input id="emailInput" type="email" required placeholder="you@example.com" />
-        <label>Password</label>
-        <input id="passInput" type="password" required minlength="8" placeholder="Minimum 8 characters" />
-        <div id="refField">
-          <label>Referral Code (auto-filled from invite link)</label>
-          <input id="refInput" type="text" placeholder="e.g. RF123456" style="text-transform:uppercase" />
-        </div>
-        <button class="btn" id="submitBtn" type="submit">Create Account</button>
-      </form>
-      <div class="msg" id="authMsg"></div>
-
-      <a id="apkLink" href="#" class="btn outline" style="display:block;text-align:center;text-decoration:none;margin-top:12px;">
-        Download Android App (APK)
-      </a>
-    </div>
-
-    <div class="card hidden" id="dashCard">
-      <div class="badge"><span class="pulse"></span> Signed In</div>
-      <h1 id="dashName">Welcome</h1>
-      <p class="sub" id="dashUid">UID: —</p>
-
-      <div class="stats">
-        <div class="stat"><b id="dashBalance">₹0</b><span>Wallet Balance</span></div>
-        <div class="stat"><b id="dashCoins">0</b><span>Coin Holdings</span></div>
-        <div class="stat"><b id="dashPlansCount">0</b><span>Active Plans</span></div>
-        <div class="stat"><b id="dashRefCount">0</b><span>Invited Friends</span></div>
-      </div>
-
-      <label>Your Referral Code</label>
-      <div class="ref-box">
-        <strong id="dashRefCode" style="letter-spacing:2px;font-size:17px;">—</strong>
-        <button class="tab active" id="copyCodeBtn" style="flex:0 0 auto;padding:8px 14px;">Copy</button>
-      </div>
-      <button class="btn green" id="copyLinkBtn">Copy My Invite Link</button>
-
-      <div id="plansListWrap" style="margin-top:14px;">
-        <label>Your Active Plans</label>
-        <div id="plansList" class="sub" style="margin-top:4px;">No active plans yet.</div>
-      </div>
-
-      <button class="btn outline" id="logoutBtn">Sign Out</button>
-    </div>
-
-    <p class="note">Setup note: Replace <code>YOUR_SUPABASE_URL</code> &amp; <code>YOUR_SUPABASE_ANON_KEY</code> before publishing this page.</p>
+<body>
+  <div class="ambient-orbs" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
   </div>
 
-  <script>
-    // Replace these with your Supabase project URL and public anon key (NEVER service_role!)
-    const SUPABASE_URL = "YOUR_SUPABASE_URL";
-    const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
-    const APK_DOWNLOAD_URL = "https://github.com/ISHU20-max/ISHU-RAJ/actions";
+  <main class="app-shell">
+    <!-- Loading splash -->
+    <section id="splashView" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;">
+      <div class="logo-circle" style="width:74px;height:74px;font-size:32px;" id="splashLogo">C</div>
+      <h2 id="splashTitle">Coimax</h2>
+      <div class="ios-spinner" style="border-top-color:var(--accent);border-color:rgba(3,105,161,0.22);"></div>
+    </section>
 
-    document.getElementById("apkLink").href = APK_DOWNLOAD_URL;
+    <!-- AUTH VIEW -->
+    <section id="authView" class="hidden" style="padding:20px 0 36px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:0 16px 14px;">
+        <div class="brand">
+          <div class="logo-circle" id="authLogo">C</div>
+          <div class="brand-text">
+            <b id="authAppName">Coimax</b>
+            <span>Live Liquid Glass Portal</span>
+          </div>
+        </div>
+        <button class="lg-toggle" type="button" data-action="toggle-theme" aria-label="Toggle Light or Dark mode">
+          <span class="lg-track"><span class="lg-label">Light</span></span>
+          <span class="lg-knob"><span class="lg-icon">☀</span></span>
+        </button>
+      </div>
 
-    const params = new URLSearchParams(window.location.search);
-    const urlRef = (params.get("ref") || "").trim().toUpperCase();
-    if (urlRef) {
-      document.getElementById("refInput").value = urlRef;
-      document.getElementById("refBanner").textContent =
-        "Invited with referral code " + urlRef + ". Sign up below to link your account!";
-    }
+      <div class="card">
+        <div style="display:inline-flex;align-items:center;gap:6px;background:var(--success-soft);color:var(--success);font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;margin-bottom:10px;">
+          <span class="pulse-dot"></span> Connected Web App
+        </div>
+        <h1 style="font-size:22px;margin-bottom:6px;" id="authHeadline">Welcome to Coimax</h1>
+        <p style="font-size:13px;color:var(--muted);line-height:1.45;margin-bottom:14px;" id="refBanner">
+          Sign in or create an account to access your wallet, plans, market trades, and referral rewards — synced with the Android app.
+        </p>
 
-    const themeBtn = document.getElementById("themeBtn");
-    themeBtn.addEventListener("click", () => {
-      const dark = document.body.getAttribute("data-theme") === "dark";
-      document.body.setAttribute("data-theme", dark ? "light" : "dark");
-      themeBtn.textContent = dark ? "🌙 Dark" : "☀ Light";
-    });
+        <div class="chip-row" style="padding:0 0 12px;">
+          <button type="button" class="chip active" id="tabLoginBtn">Sign In</button>
+          <button type="button" class="chip" id="tabSignupBtn">Sign Up</button>
+        </div>
 
-    let mode = "signup";
-    const tabSignup = document.getElementById("tabSignup");
-    const tabLogin = document.getElementById("tabLogin");
-    const signupFields = document.getElementById("signupFields");
-    const refField = document.getElementById("refField");
-    const submitBtn = document.getElementById("submitBtn");
-    const authMsg = document.getElementById("authMsg");
+        <form id="authForm">
+          <div class="field hidden" id="authNameWrap">
+            <label for="authName">Full Name</label>
+            <input id="authName" type="text" placeholder="Enter your full name" autocomplete="name" />
+          </div>
+          <div class="field">
+            <label for="authEmail">Email Address</label>
+            <input id="authEmail" type="email" required placeholder="you@example.com" autocomplete="email" />
+          </div>
+          <div class="field" id="authPassWrap">
+            <label for="authPass">Password</label>
+            <input id="authPass" type="password" minlength="8" placeholder="Minimum 8 characters" autocomplete="current-password" />
+          </div>
+          <div class="field hidden" id="authRefWrap">
+            <label for="authRef">Referral Code (optional)</label>
+            <input id="authRef" type="text" placeholder="e.g. RF123456" style="text-transform:uppercase;" />
+          </div>
+          <button class="btn" id="authSubmitBtn" type="submit">Sign In</button>
+        </form>
 
-    function setMode(m) {
-      mode = m;
-      tabSignup.classList.toggle("active", m === "signup");
-      tabLogin.classList.toggle("active", m === "login");
-      signupFields.classList.toggle("hidden", m !== "signup");
-      refField.classList.toggle("hidden", m !== "signup");
-      submitBtn.textContent = m === "signup" ? "Create Account" : "Sign In";
-      authMsg.className = "msg";
-    }
-    tabSignup.onclick = () => setMode("signup");
-    tabLogin.onclick = () => setMode("login");
+        <div class="field hidden" id="otpWrap" style="margin-top:12px;">
+          <label for="otpInput">6-Digit Verification OTP</label>
+          <input id="otpInput" type="text" inputmode="numeric" maxlength="8" placeholder="Enter code from email" />
+          <button class="btn btn-success" id="otpVerifyBtn" type="button" style="margin-top:10px;">Verify OTP</button>
+        </div>
 
-    function showMsg(text, ok) {
-      authMsg.textContent = text;
-      authMsg.className = "msg " + (ok ? "ok" : "err");
-    }
+        <div style="text-align:center;margin-top:10px;">
+          <button class="link-btn" type="button" id="forgotBtn">Forgot Password?</button>
+        </div>
+        <div class="alert-msg" id="authMsg"></div>
 
-    const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_ANON_KEY.includes("YOUR_SUPABASE");
-    const client = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+        <div style="margin-top:12px;">
+          <a id="authApkLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="text-decoration:none;">
+            Download Android APK
+          </a>
+        </div>
+      </div>
 
-    async function loadDashboard(user) {
-      if (!client) return;
-      document.getElementById("authCard").classList.add("hidden");
-      document.getElementById("dashCard").classList.remove("hidden");
+      <div id="setupNotice" class="card hidden">
+        <b style="color:var(--danger);font-size:13px;">Setup Needed</b>
+        <p style="font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.45;">
+          Open <code>web/config.js</code> and paste your Supabase Project URL and public anon key (never <code>service_role</code>) before publishing on Cloudflare Pages.
+        </p>
+      </div>
+    </section>
 
-      const [{ data: profile }, { data: st }, { data: plans }, { data: refs }, { data: cfg }] = await Promise.all([
-        client.from("profiles").select("*").eq("id", user.id).maybeSingle(),
-        client.from("user_state").select("*").eq("user_id", user.id).maybeSingle(),
-        client.from("user_plans").select("*").eq("user_id", user.id),
-        client.from("referral_events").select("*").eq("inviter_id", user.id),
-        client.from("app_config").select("app_name").eq("id", 1).maybeSingle(),
-      ]);
+    <!-- AUTHENTICATED VIEWS -->
+    <div id="mainApp" class="hidden">
+      <!-- HOME -->
+      <section id="view-home">
+        <header class="ocean-header">
+          <div class="topbar">
+            <div class="brand">
+              <div class="logo-circle" id="homeLogo">C</div>
+              <div class="brand-text">
+                <b id="homeAppName">Coimax</b>
+                <span id="homeGreeting">Hello, Member</span>
+              </div>
+            </div>
+            <div class="top-actions">
+              <button class="lg-toggle" type="button" data-action="toggle-theme" aria-label="Toggle Light or Dark mode">
+                <span class="lg-track"><span class="lg-label">Light</span></span>
+                <span class="lg-knob"><span class="lg-icon">☀</span></span>
+              </button>
+              <button class="icon-circle-btn" type="button" id="notifOpenBtn" aria-label="Notifications">
+                🔔<span class="notif-dot hidden" id="notifBadge">0</span>
+              </button>
+            </div>
+          </div>
+        </header>
 
-      if (cfg && cfg.app_name) document.getElementById("appName").textContent = cfg.app_name;
-      const refCode = (profile && profile.referral_code) || "—";
-      document.getElementById("dashName").textContent = "Hello, " + ((profile && profile.name) || "Member");
-      document.getElementById("dashUid").textContent = "UID: " + ((profile && profile.uid) || user.id.slice(0, 8).toUpperCase());
-      document.getElementById("dashBalance").textContent = "₹" + Math.round((st && st.balance) || 0).toLocaleString("en-IN");
-      document.getElementById("dashCoins").textContent = (st && st.coin_qty) || 0;
-      document.getElementById("dashPlansCount").textContent = (plans && plans.length) || 0;
-      document.getElementById("dashRefCount").textContent = (refs && refs.length) || 0;
-      document.getElementById("dashRefCode").textContent = refCode;
+        <div class="card card-overlap">
+          <div class="balance-top">
+            <div>
+              <div class="bal-label">
+                <span>Available Balance</span>
+                <button class="eye-btn" type="button" id="hideBalBtn" aria-label="Hide or show balance">👁</button>
+              </div>
+              <div class="bal-value-wrap">
+                <div class="bal-value" id="homeBalance">₹0</div>
+                <div class="bal-glass-veil hidden" id="balVeil"></div>
+              </div>
+            </div>
+            <div class="wallet-badge" aria-hidden="true">
+              <span class="wallet-coin c1"></span>
+              <span class="wallet-coin c2"></span>
+              <span class="wallet-coin c3"></span>
+              <span>👛</span>
+            </div>
+          </div>
 
-      const listEl = document.getElementById("plansList");
-      if (plans && plans.length > 0) {
-        listEl.innerHTML = plans.map(p =>
-          `<div class="plan-row"><span><b>${p.plan_name}</b></span><span>₹${Math.round(p.plan_amount).toLocaleString("en-IN")} · ${p.days_credited}/${p.total_days}</span></div>`
-        ).join("");
-      } else {
-        listEl.textContent = "No active plans yet. Open the Android app to activate a plan!";
-      }
+          <div class="mini-stats">
+            <div class="mini-stat"><span>🎫</span><div><b id="homeCardsLeft">0</b><span>Scratch Left</span></div></div>
+            <div class="mini-stat"><span>🪙</span><div><b id="homeCoins">0</b><span>Holdings</span></div></div>
+          </div>
 
-      const myLink = window.location.origin + window.location.pathname + "?ref=" + refCode;
-      document.getElementById("copyCodeBtn").onclick = () => { navigator.clipboard.writeText(refCode); document.getElementById("copyCodeBtn").textContent = "Copied!"; setTimeout(() => document.getElementById("copyCodeBtn").textContent = "Copy", 1500); };
-      document.getElementById("copyLinkBtn").onclick = () => { navigator.clipboard.writeText(myLink); document.getElementById("copyLinkBtn").textContent = "Invite Link Copied!"; setTimeout(() => document.getElementById("copyLinkBtn").textContent = "Copy My Invite Link", 1500); };
-    }
+          <div class="action-pair">
+            <button class="btn" type="button" data-open="market">Market</button>
+            <button class="btn btn-outline" type="button" data-open="history">History</button>
+          </div>
+        </div>
 
-    document.getElementById("authForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (!client) {
-        showMsg("Website is not yet connected. Add your Supabase URL and public anon key in index.html.", false);
-        return;
-      }
-      const email = document.getElementById("emailInput").value.trim().toLowerCase();
-      const password = document.getElementById("passInput").value;
-      const name = document.getElementById("nameInput").value.trim();
-      const refCode = document.getElementById("refInput").value.trim().toUpperCase();
+        <div class="quick-grid">
+          <button class="q-tile" type="button" data-open="deposit"><div class="q-icon">⬇</div><span>Deposit</span></button>
+          <button class="q-tile" type="button" data-open="withdraw"><div class="q-icon">⬆</div><span>Withdraw</span></button>
+          <button class="q-tile" type="button" data-tab="plans"><div class="q-icon">📦</div><span>Plans</span></button>
+          <button class="q-tile" type="button" data-tab="team"><div class="q-icon">👥</div><span>Refer</span></button>
+        </div>
 
-      submitBtn.disabled = true;
-      try {
-        if (mode === "signup") {
-          if (name.length < 2) { showMsg("Enter your full name.", false); return; }
-          const { data, error } = await client.auth.signUp({
-            email,
-            password,
-            options: { data: { name, ...(refCode ? { ref_code: refCode } : {}) } }
-          });
-          if (error) { showMsg(error.message || "Could not sign up.", false); return; }
-          if (data.session && data.user) {
-            await loadDashboard(data.user);
-          } else {
-            showMsg("Account created! Check your email for the verification code, then open the Coimax app to log in.", true);
-          }
-        } else {
-          const { data, error } = await client.auth.signInWithPassword({ email, password });
-          if (error) { showMsg(error.message || "Invalid email or password.", false); return; }
-          if (data.user) await loadDashboard(data.user);
-        }
-      } finally {
-        submitBtn.disabled = false;
-      }
-    });
+        <div class="section-hdr">
+          <div class="section-title"><span class="section-bar"></span>Featured Plans</div>
+          <button class="link-btn" type="button" data-tab="plans">View All →</button>
+        </div>
+        <div id="homePlansWrap"></div>
+      </section>
 
-    document.getElementById("logoutBtn").onclick = async () => {
-      if (client) await client.auth.signOut();
-      document.getElementById("dashCard").classList.add("hidden");
-      document.getElementById("authCard").classList.remove("hidden");
-    };
+      <!-- PLANS -->
+      <section id="view-plans" class="hidden">
+        <div class="subview-bar">
+          <h2>Invest &amp; VIP Plans</h2>
+        </div>
+        <div class="chip-row">
+          <button type="button" class="chip active" data-plan-filter="all">All Plans</button>
+          <button type="button" class="chip" data-plan-filter="invest">Invest</button>
+          <button type="button" class="chip" data-plan-filter="vip">VIP</button>
+        </div>
+        <div id="plansListWrap"></div>
+      </section>
 
-    if (client) {
-      client.auth.getSession().then(({ data }) => {
-        if (data && data.session && data.session.user) loadDashboard(data.session.user);
-      });
-    }
-  </script>
+      <!-- SCRATCH -->
+      <section id="view-scratch" class="hidden">
+        <div class="subview-bar">
+          <h2>Lucky Scratch Card</h2>
+        </div>
+        <div class="card">
+          <p style="font-size:13px;color:var(--muted);margin-bottom:12px;text-align:center;">
+            Slide your finger smoothly across the foil below to reveal your reward!
+          </p>
+          <div class="scratch-stage" id="scratchStage">
+            <div class="scratch-prize">
+              <span style="font-size:13px;opacity:0.9;">Your Reward</span>
+              <b id="scratchPrizeText">?</b>
+              <span style="font-size:12px;opacity:0.86;" id="scratchStatusSub">Scratch to unlock</span>
+            </div>
+            <canvas class="scratch-canvas" id="scratchCanvas"></canvas>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:13px;">
+            <span style="color:var(--muted);">Cards available today</span>
+            <b style="color:var(--accent);" id="scratchCountBadge">0</b>
+          </div>
+          <button class="btn" id="scratchResetBtn" type="button" style="margin-top:12px;">Claim / Next Card</button>
+        </div>
+      </section>
+
+      <!-- TEAM / REFER -->
+      <section id="view-team" class="hidden">
+        <div class="subview-bar">
+          <h2>Team &amp; Referrals</h2>
+        </div>
+        <div class="card">
+          <div class="mini-stats" style="margin-top:0;">
+            <div class="mini-stat"><span>👥</span><div><b id="teamCount">0</b><span>Total Invited</span></div></div>
+            <div class="mini-stat"><span>💰</span><div><b id="teamEarned">₹0</b><span>Bonus Earned</span></div></div>
+          </div>
+          <div style="margin-top:14px;">
+            <label style="font-size:12px;font-weight:700;color:var(--muted);">Your Referral Code</label>
+            <div style="display:flex;justify-content:space-between;align-items:center;background:var(--input-bg);padding:12px 14px;border-radius:14px;margin-top:6px;">
+              <b id="teamRefCode" style="letter-spacing:2px;font-size:18px;">—</b>
+              <button class="link-btn" type="button" id="copyRefCodeBtn">Copy</button>
+            </div>
+          </div>
+          <button class="btn btn-success" type="button" id="copyRefLinkBtn" style="margin-top:12px;">Copy My Invite Link</button>
+        </div>
+
+        <div class="section-hdr">
+          <div class="section-title"><span class="section-bar"></span>Invited Friends</div>
+        </div>
+        <div class="card" id="teamListWrap">
+          <p style="font-size:13px;color:var(--muted);">No referrals yet. Share your link to start earning!</p>
+        </div>
+      </section>
+
+      <!-- PROFILE -->
+      <section id="view-profile" class="hidden">
+        <div class="subview-bar">
+          <h2>My Profile</h2>
+        </div>
+        <div class="card" style="text-align:center;">
+          <div class="avatar-circle" id="profileAvatar">C</div>
+          <h3 id="profileName" style="font-size:19px;font-weight:900;">Member</h3>
+          <p style="font-size:12.5px;color:var(--muted);" id="profileMeta">UID: —</p>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <b style="font-size:14.5px;">Appearance</b>
+              <p style="font-size:12px;color:var(--muted);" id="appearanceSub">Liquid Glass Light Mode</p>
+            </div>
+            <button class="lg-toggle" type="button" data-action="toggle-theme" aria-label="Toggle Light or Dark mode">
+              <span class="lg-track"><span class="lg-label">Light</span></span>
+              <span class="lg-knob"><span class="lg-icon">☀</span></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="field">
+            <label for="profileUpiInput">Saved UPI ID</label>
+            <input id="profileUpiInput" type="text" placeholder="yourname@upi" />
+          </div>
+          <button class="btn" type="button" id="saveUpiBtn">Save UPI ID</button>
+        </div>
+
+        <div class="card">
+          <div class="action-pair" style="margin-top:0;">
+            <button class="btn btn-success" type="button" data-open="deposit">Deposit</button>
+            <button class="btn btn-outline" type="button" data-open="withdraw">Withdraw</button>
+          </div>
+          <button class="btn btn-outline" type="button" data-open="history" style="margin-top:10px;">Transaction History</button>
+          <a id="profileSupportLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-gold" style="margin-top:10px;text-decoration:none;">Telegram Support</a>
+          <a id="profileApkLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="margin-top:10px;text-decoration:none;">Download Android APK</a>
+          <button class="btn btn-danger" type="button" id="logoutBtn" style="margin-top:10px;">Sign Out</button>
+        </div>
+      </section>
+
+      <!-- MARKET / TRADE -->
+      <section id="view-market" class="hidden">
+        <div class="subview-bar">
+          <button class="back-btn" type="button" data-tab="home">←</button>
+          <h2>Live Market</h2>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <div>
+              <span style="font-size:12px;color:var(--muted);">Current Price</span>
+              <div style="font-size:30px;font-weight:900;" id="marketPrice">₹100.00</div>
+            </div>
+            <span class="status-pill status-approved" id="marketDelta">+0.00%</span>
+          </div>
+          <div class="chart-box"><canvas id="tradeChart"></canvas></div>
+          <div class="mini-stats">
+            <div class="mini-stat"><span>🪙</span><div><b id="marketHoldings">0</b><span>Holdings</span></div></div>
+            <div class="mini-stat"><span>👛</span><div><b id="marketWallet">₹0</b><span>Wallet</span></div></div>
+          </div>
+          <div class="qty-row">
+            <button class="qty-btn" type="button" id="qtyMinusBtn">−</button>
+            <div class="qty-val" id="tradeQtyVal">1</div>
+            <button class="qty-btn" type="button" id="qtyPlusBtn">+</button>
+          </div>
+          <div style="text-align:center;font-size:12.5px;color:var(--muted);margin-bottom:10px;" id="tradeOrderTotal">Total: ₹100.00</div>
+          <div class="action-pair" style="margin-top:0;">
+            <button class="btn btn-buy" type="button" id="buyCoinBtn">Buy</button>
+            <button class="btn btn-danger" type="button" id="sellCoinBtn">Sell</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- HISTORY -->
+      <section id="view-history" class="hidden">
+        <div class="subview-bar">
+          <button class="back-btn" type="button" data-tab="home">←</button>
+          <h2>History</h2>
+        </div>
+        <div class="card" id="historyWrap">
+          <p style="font-size:13px;color:var(--muted);">No transactions yet.</p>
+        </div>
+      </section>
+
+      <!-- Bottom Navigation -->
+      <nav class="bottom-nav" aria-label="Main navigation">
+        <button class="nav-item active" type="button" data-tab="home">
+          <span class="nav-pill nav-icon">🏠</span><span>Home</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="plans">
+          <span class="nav-pill nav-icon">📦</span><span>Plans</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="scratch">
+          <span class="nav-scratch-orb">🎫</span><span>Scratch</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="team">
+          <span class="nav-pill nav-icon">👥</span><span>Team</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="profile">
+          <span class="nav-pill nav-icon">👤</span><span>My</span>
+        </button>
+      </nav>
+    </div>
+  </main>
+
+  <!-- Modal -->
+  <div class="modal-backdrop hidden" id="modalBackdrop">
+    <div class="modal-box" id="modalContent"></div>
+  </div>
+
+  <div class="toast hidden" id="toastEl"></div>
+
+  <script src="./config.js"></script>
+  <script src="./palettes.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
