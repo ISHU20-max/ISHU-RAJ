@@ -2,7 +2,7 @@
   const cfgLocal = window.COIMAX_CONFIG || {};
   const SUPABASE_URL = String(cfgLocal.SUPABASE_URL || "").trim();
   const SUPABASE_ANON_KEY = String(cfgLocal.SUPABASE_ANON_KEY || "").trim();
-  const APK_URL = String(cfgLocal.APK_DOWNLOAD_URL || "https://github.com/ISHU20-max/ISHU-RAJ/actions").trim();
+  const APK_URL = String(cfgLocal.APK_DOWNLOAD_URL || "https://github.com/ISHU20-max/ISHU-RAJ/releases/latest/download/Coimax.apk").trim();
   const configured =
     SUPABASE_URL.startsWith("https://") &&
     !SUPABASE_URL.includes("YOUR_SUPABASE") &&

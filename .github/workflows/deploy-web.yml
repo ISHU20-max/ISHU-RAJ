@@ -42,14 +42,15 @@ jobs:
               rawUrl = "https://" + rawUrl + ".supabase.co";
             }
             const existing = fs.existsSync(path) ? fs.readFileSync(path, "utf8") : "";
-            const hasPlaceholder = !existing || existing.includes("YOUR_SUPABASE_URL") || existing.includes("YOUR_SUPABASE_ANON_KEY");
+            const hasValidUrl = /SUPABASE_URL:\s*"https:\/\//.test(existing);
+            const hasPlaceholder = !existing || !hasValidUrl || existing.includes("YOUR_SUPABASE_URL") || existing.includes("YOUR_SUPABASE_ANON_KEY");
             const safeKey = rawKey && !rawKey.startsWith("sb_secret_") && !rawKey.includes("service_role");
             if (hasPlaceholder && rawUrl.startsWith("https://") && safeKey) {
-              const out = `window.COIMAX_CONFIG = {\n  SUPABASE_URL: ${JSON.stringify(rawUrl)},\n  SUPABASE_ANON_KEY: ${JSON.stringify(rawKey)},\n  APK_DOWNLOAD_URL: "https://github.com/ISHU20-max/ISHU-RAJ/actions",\n};\n`;
+              const out = `window.COIMAX_CONFIG = {\n  SUPABASE_URL: ${JSON.stringify(rawUrl)},\n  SUPABASE_ANON_KEY: ${JSON.stringify(rawKey)},\n  APK_DOWNLOAD_URL: "https://github.com/ISHU20-max/ISHU-RAJ/releases/latest/download/Coimax.apk",\n};\n`;
               fs.writeFileSync(path, out, "utf8");
               console.log("Injected public Supabase config from GitHub Secrets.");
             } else if (hasPlaceholder) {
-              console.log("::warning::web/config.js still has placeholders. Set SUPABASE_URL and public SUPABASE_ANON_KEY in GitHub Secrets or edit web/config.js.");
+              console.log("::warning::web/config.js is missing a valid https:// SUPABASE_URL or public SUPABASE_ANON_KEY.");
             } else {
               console.log("Using existing web/config.js values.");
             }

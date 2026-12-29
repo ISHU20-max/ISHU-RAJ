@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-apk:
@@ -79,3 +79,17 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Prepare direct download APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk Coimax.apk
+
+      - name: Publish Coimax.apk to Latest GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Coimax Latest APK
+          body: Direct download link for the latest Coimax Android app build.
+          target_commitish: ${{ github.sha }}
+          files: Coimax.apk
+          make_latest: "true"
+          fail_on_unmatched_files: true
