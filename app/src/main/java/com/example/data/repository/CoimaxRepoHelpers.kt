@@ -140,6 +140,9 @@ internal fun ConfigEntity.toModel() = AppConfig(
   uiSurfaceStyle = uiSurfaceStyle.ifBlank { "liquid_glass" },
   navBarStyle = navBarStyle.coerceIn(1, 20),
   buttonStyle = buttonStyle.ifBlank { "liquid_glass" },
+  paymentGatewayEnabled = paymentGatewayEnabled,
+  paymentGatewayUrl = paymentGatewayUrl,
+  paymentGatewayLabel = paymentGatewayLabel.ifBlank { "Pay Online (Card / UPI)" },
 )
 
 internal fun AppConfig.toEntity() = ConfigEntity(
@@ -182,6 +185,9 @@ internal fun AppConfig.toEntity() = ConfigEntity(
   uiSurfaceStyle = uiSurfaceStyle.trim().lowercase().ifBlank { "liquid_glass" },
   navBarStyle = navBarStyle.coerceIn(1, 20),
   buttonStyle = buttonStyle.trim().lowercase().ifBlank { "liquid_glass" },
+  paymentGatewayEnabled = paymentGatewayEnabled,
+  paymentGatewayUrl = paymentGatewayUrl.trim(),
+  paymentGatewayLabel = paymentGatewayLabel.trim().ifBlank { "Pay Online (Card / UPI)" },
 )
 
 internal fun AppConfigDto.toModel() = AppConfig(
@@ -223,6 +229,9 @@ internal fun AppConfigDto.toModel() = AppConfig(
   uiSurfaceStyle = uiSurfaceStyle?.takeIf { it.isNotBlank() } ?: "liquid_glass",
   navBarStyle = (navBarStyle ?: 1).coerceIn(1, 20),
   buttonStyle = buttonStyle?.takeIf { it.isNotBlank() } ?: "liquid_glass",
+  paymentGatewayEnabled = paymentGatewayEnabled ?: false,
+  paymentGatewayUrl = paymentGatewayUrl.orEmpty(),
+  paymentGatewayLabel = paymentGatewayLabel?.takeIf { it.isNotBlank() } ?: "Pay Online (Card / UPI)",
 )
 
 internal fun PlanEntity.toModel(): PlanSpec {

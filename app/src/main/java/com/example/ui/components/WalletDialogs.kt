@@ -491,6 +491,36 @@ fun DepositDialog(
             onClick = { triggerUpiLaunch(null) },
             testTag = "open_upi_app_button",
           )
+          val gatewayUrl = config.paymentGatewayUrl.trim()
+          if (config.paymentGatewayEnabled && gatewayUrl.startsWith("https://", ignoreCase = true)) {
+            Spacer(Modifier.height(8.dp))
+            GradientButton(
+              text = config.paymentGatewayLabel.ifBlank { "Pay Online (Card / UPI)" },
+              onClick = {
+                val opened = runCatching {
+                  val intent = Intent(Intent.ACTION_VIEW, Uri.parse(gatewayUrl)).apply {
+                    if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                  }
+                  context.startActivity(intent)
+                  true
+                }.getOrDefault(false)
+                if (opened) {
+                  localError = ""
+                  showTimer = true
+                } else {
+                  localError = "Could not open the payment link. Please check your browser."
+                }
+              },
+              testTag = "open_payment_gateway_button",
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+              "After paying online, paste your UTR / Payment ID below.",
+              style = MaterialTheme.typography.labelSmall,
+              color = TextMuted,
+              textAlign = TextAlign.Center,
+            )
+          }
         }
 
         Spacer(Modifier.height(10.dp))

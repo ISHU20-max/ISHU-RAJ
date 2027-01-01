@@ -44,6 +44,9 @@ data class ConfigEntity(
   val uiSurfaceStyle: String = "liquid_glass",
   val navBarStyle: Int = 1,
   val buttonStyle: String = "liquid_glass",
+  val paymentGatewayEnabled: Boolean = false,
+  val paymentGatewayUrl: String = "",
+  val paymentGatewayLabel: String = "Pay Online (Card / UPI)",
 )
 
 @Entity(tableName = "plans")

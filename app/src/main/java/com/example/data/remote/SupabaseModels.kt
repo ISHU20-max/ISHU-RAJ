@@ -99,6 +99,9 @@ data class AppConfigDto(
   @Json(name = "ui_surface_style") val uiSurfaceStyle: String? = "liquid_glass",
   @Json(name = "nav_bar_style") val navBarStyle: Int? = 1,
   @Json(name = "button_style") val buttonStyle: String? = "liquid_glass",
+  @Json(name = "payment_gateway_enabled") val paymentGatewayEnabled: Boolean? = false,
+  @Json(name = "payment_gateway_url") val paymentGatewayUrl: String? = "",
+  @Json(name = "payment_gateway_label") val paymentGatewayLabel: String? = "Pay Online (Card / UPI)",
 )
 
 @JsonClass(generateAdapter = true)
@@ -119,6 +122,9 @@ data class AppConfigExtrasPatchBody(
   @Json(name = "ui_surface_style") val uiSurfaceStyle: String,
   @Json(name = "nav_bar_style") val navBarStyle: Int,
   @Json(name = "button_style") val buttonStyle: String,
+  @Json(name = "payment_gateway_enabled") val paymentGatewayEnabled: Boolean,
+  @Json(name = "payment_gateway_url") val paymentGatewayUrl: String,
+  @Json(name = "payment_gateway_label") val paymentGatewayLabel: String,
 )
 
 @JsonClass(generateAdapter = true)

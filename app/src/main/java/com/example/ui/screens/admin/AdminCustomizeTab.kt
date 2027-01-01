@@ -216,6 +216,10 @@ fun AdminFullConfigTab(
   var tradeAuto by remember(config.tradeMode) { mutableStateOf(config.tradeMode != "manual") }
   var popupAuto by remember(config.popupMode) { mutableStateOf(config.popupMode != "manual") }
   var notifyAuto by remember(config.notifyMode) { mutableStateOf(config.notifyMode != "manual") }
+  var pgEnabled by remember(config.paymentGatewayEnabled) { mutableStateOf(config.paymentGatewayEnabled) }
+  var pgUrl by remember(config.paymentGatewayUrl) { mutableStateOf(config.paymentGatewayUrl) }
+  var pgLabel by remember(config.paymentGatewayLabel) { mutableStateOf(config.paymentGatewayLabel.ifBlank { "Pay Online (Card / UPI)" }) }
+  var pgError by remember { mutableStateOf("") }
 
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     // Dedicated Per-Feature Auto / Manual Controls Card
@@ -323,13 +327,64 @@ fun AdminFullConfigTab(
         Box(Modifier.weight(1f)) { AdminInput(payoutHour, { payoutHour = it.filter { c -> c.isDigit() }.take(2) }, "Hour (0–23)", KeyboardType.Number) }
         Box(Modifier.weight(1f)) { AdminInput(payoutMinute, { payoutMinute = it.filter { c -> c.isDigit() }.take(2) }, "Minute (0–59)", KeyboardType.Number) }
       }
-      Spacer(Modifier.height(8.dp))
+      HorizontalDivider(color = glass.divider, modifier = Modifier.padding(vertical = 8.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text("Payment Gateway Link", style = MaterialTheme.typography.titleSmall, color = glass.titleText)
+          Text(
+            if (pgEnabled) "Visible in App & Website Deposit screen" else "Hidden (only UPI QR active)",
+            style = MaterialTheme.typography.bodySmall,
+            color = glass.mutedText,
+          )
+        }
+        AnimatedLiquidSwitch(
+          checked = pgEnabled,
+          onCheckedChange = { pgEnabled = it; pgError = "" },
+          testTag = "toggle_payment_gateway",
+        )
+      }
+      Spacer(Modifier.height(6.dp))
+      AdminInput(
+        value = pgUrl,
+        onValueChange = { pgUrl = it.trim(); pgError = "" },
+        label = "Gateway URL (https://rzp.io/...)",
+      )
+      AdminInput(
+        value = pgLabel,
+        onValueChange = { pgLabel = it },
+        label = "Button Label",
+      )
+      Text(
+        "Paste any HTTPS payment link. Users pay online and submit their UTR / Payment ID for admin approval.",
+        style = MaterialTheme.typography.bodySmall,
+        color = glass.mutedText,
+      )
+      if (pgError.isNotBlank()) {
+        Spacer(Modifier.height(4.dp))
+        Text(pgError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+      }
+
+      Spacer(Modifier.height(10.dp))
       GradientButton(
         text = if (isBusy) "Saving..." else "Save All App Settings",
         isSuccess = true,
         isLoading = isBusy,
         enabled = !isBusy,
         onClick = {
+          val cleanPgUrl = pgUrl.trim()
+          if (pgEnabled && !cleanPgUrl.startsWith("https://", ignoreCase = true)) {
+            pgError = "Enter a valid https:// payment gateway link before turning ON."
+            return@GradientButton
+          }
+          if (cleanPgUrl.isNotBlank() && !cleanPgUrl.startsWith("https://", ignoreCase = true)) {
+            pgError = "Payment gateway link must start with https://"
+            return@GradientButton
+          }
+          pgError = ""
           onSave(
             config.copy(
               appName = appName.trim().ifBlank { "Coimax" },
@@ -351,6 +406,9 @@ fun AdminFullConfigTab(
               withdrawMode = if (withdrawAuto) "auto" else "manual",
               popupMode = if (popupAuto) "auto" else "manual",
               notifyMode = if (notifyAuto) "auto" else "manual",
+              paymentGatewayEnabled = pgEnabled,
+              paymentGatewayUrl = cleanPgUrl,
+              paymentGatewayLabel = pgLabel.trim().ifBlank { "Pay Online (Card / UPI)" },
             )
           )
         },

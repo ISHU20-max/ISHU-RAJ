@@ -1287,6 +1287,9 @@ class CoimaxRepository(
         uiSurfaceStyle = cleanConfig.uiSurfaceStyle.trim().lowercase().ifBlank { "liquid_glass" },
         navBarStyle = cleanConfig.navBarStyle.coerceIn(1, 20),
         buttonStyle = cleanConfig.buttonStyle.trim().lowercase().ifBlank { "liquid_glass" },
+        paymentGatewayEnabled = cleanConfig.paymentGatewayEnabled,
+        paymentGatewayUrl = cleanConfig.paymentGatewayUrl.trim(),
+        paymentGatewayLabel = cleanConfig.paymentGatewayLabel.trim().ifBlank { "Pay Online (Card / UPI)" },
       )
       runCatching {
         withTokenRetry {
@@ -1308,6 +1311,9 @@ class CoimaxRepository(
               uiSurfaceStyle = merged.uiSurfaceStyle,
               navBarStyle = merged.navBarStyle,
               buttonStyle = merged.buttonStyle,
+              paymentGatewayEnabled = merged.paymentGatewayEnabled,
+              paymentGatewayUrl = merged.paymentGatewayUrl,
+              paymentGatewayLabel = merged.paymentGatewayLabel,
             )
           )
         }

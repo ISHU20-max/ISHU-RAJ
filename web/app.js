@@ -42,6 +42,9 @@
       popup_image_url: "",
       popup_link_url: "",
       popup_link_label: "",
+      payment_gateway_enabled: false,
+      payment_gateway_url: "",
+      payment_gateway_label: "Pay Online (Card / UPI)",
     },
     catalogPlans: [],
     activePlans: [],
@@ -138,6 +141,10 @@
   const safeUrl = (u) => {
     const s = String(u || "").trim();
     return /^https?:\/\//i.test(s) ? s : "";
+  };
+  const safeHttpsUrl = (u) => {
+    const s = String(u || "").trim();
+    return /^https:\/\//i.test(s) ? s : "";
   };
   const rupee = (n) => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
   const rupee2 = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -466,6 +473,8 @@
   function openDepositModal() {
     const upi = String(state.appConfig.upi_id || "").trim();
     const appName = state.appConfig.app_name || "Coimax";
+    const pgUrl = state.appConfig.payment_gateway_enabled ? safeHttpsUrl(state.appConfig.payment_gateway_url) : "";
+    const pgLabel = String(state.appConfig.payment_gateway_label || "Pay Online (Card / UPI)").trim() || "Pay Online (Card / UPI)";
     const min = Number(state.appConfig.min_dep || 100);
     const max = Number(state.appConfig.max_dep || 1000000);
     const defaultAmt = Math.min(max, Math.max(min, 500));
@@ -476,7 +485,7 @@
     showModal(`
       <div class="modal-hdr"><h3>Deposit Funds</h3><button class="close-btn" id="mClose" type="button">✕</button></div>
       <p class="modal-sub" style="font-size:12.5px;line-height:1.45;margin-bottom:10px;">
-        Choose an amount, pay via <b>Dynamic QR</b> or <b>UPI App</b>, then submit your 12-digit UTR.
+        Choose an amount, pay via <b>Dynamic QR</b>${pgUrl ? ", <b>Pay Online</b>," : ""} or <b>UPI App</b>, then submit your 12-digit UTR.
       </p>
       ${
         presets.length
@@ -490,6 +499,16 @@
         <input id="depAmt" type="number" inputmode="numeric" min="${min}" max="${max}" value="${defaultAmt}" placeholder="Enter amount" />
       </div>
       ${
+        pgUrl
+          ? `<a id="depGatewayBtn" href="${esc(pgUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-gold" style="text-decoration:none;margin-bottom:8px;">
+               💳 ${esc(pgLabel)} ↗
+             </a>
+             <p class="modal-sub" style="font-size:11px;text-align:center;margin-bottom:10px;">
+               After paying online, return here &amp; paste your UTR / Payment ID below.
+             </p>`
+          : ""
+      }
+      ${
         upi
           ? `<div class="qr-card">
                <div class="qr-svg-wrap" id="depQrWrap"></div>
@@ -500,13 +519,13 @@
              </a>
              <p class="modal-sub" style="font-size:11px;text-align:center;margin-bottom:10px;">
                Works with PhonePe, GPay, Paytm, FamPay &amp; BHIM
-             </p>
-             <div id="depTimerBar" class="pay-timer-bar hidden">
-               <span>Complete payment &amp; paste UTR</span>
-               <span id="depTimerText">05:00</span>
-             </div>`
+             </p>`
           : ""
       }
+      <div id="depTimerBar" class="pay-timer-bar hidden">
+        <span>Complete payment &amp; paste UTR</span>
+        <span id="depTimerText">05:00</span>
+      </div>
       <div class="upi-box">
         <div><small style="display:block;font-size:10px;font-weight:700;opacity:0.75;">UPI ID</small><b>${esc(upi || "Ask admin for UPI")}</b></div>
         <button class="copy-pill" type="button" id="copyUpiBtn">Copy</button>
@@ -517,6 +536,20 @@
       </div>
       <button class="btn btn-success" id="depSubmitBtn" type="button">Submit Deposit Request</button>
     `);
+
+    const startDepTimer = (msg) => {
+      if ($("depTimerBar")) $("depTimerBar").classList.remove("hidden");
+      let secs = 300;
+      if (state.depositTimer) clearInterval(state.depositTimer);
+      state.depositTimer = setInterval(() => {
+        secs = Math.max(0, secs - 1);
+        const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+        const ss = String(secs % 60).padStart(2, "0");
+        if ($("depTimerText")) $("depTimerText").textContent = `${mm}:${ss}`;
+        if (secs === 0) clearInterval(state.depositTimer);
+      }, 1000);
+      if (msg) toast(msg);
+    };
 
     const updateQrAndUpi = () => {
       const amt = Math.max(0, Number($("depAmt").value || 0));
@@ -543,6 +576,12 @@
       });
     });
 
+    if ($("depGatewayBtn")) {
+      $("depGatewayBtn").addEventListener("click", () => {
+        startDepTimer("Opening payment page… paste UTR / Payment ID after paying.");
+      });
+    }
+
     if ($("depDirectUpiBtn")) {
       $("depDirectUpiBtn").addEventListener("click", (e) => {
         const amt = Number($("depAmt").value || 0);
@@ -551,17 +590,7 @@
           toast(`Enter amount between ${rupee(min)} and ${rupee(max)}.`);
           return;
         }
-        $("depTimerBar").classList.remove("hidden");
-        let secs = 300;
-        if (state.depositTimer) clearInterval(state.depositTimer);
-        state.depositTimer = setInterval(() => {
-          secs = Math.max(0, secs - 1);
-          const mm = String(Math.floor(secs / 60)).padStart(2, "0");
-          const ss = String(secs % 60).padStart(2, "0");
-          if ($("depTimerText")) $("depTimerText").textContent = `${mm}:${ss}`;
-          if (secs === 0) clearInterval(state.depositTimer);
-        }, 1000);
-        toast("Opening UPI app… paste UTR after paying.");
+        startDepTimer("Opening UPI app… paste UTR after paying.");
       });
     }
 
