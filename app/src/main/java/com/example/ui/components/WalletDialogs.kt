@@ -392,32 +392,34 @@ fun DepositDialog(
           }
         }
 
-        Spacer(Modifier.height(8.dp))
-        // UPI ID Copy Bar
-        Row(
-          modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(Brush.linearGradient(listOf(GoldSoftBg, GoldSoftBgEnd)))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-            text = config.upiId,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-            color = GoldTextDark,
-            modifier = Modifier.weight(1f),
-          )
-          Box(
-            modifier = Modifier.testTag("copy_upi_button").minimumInteractiveComponentSize()
-              .clip(RoundedCornerShape(10.dp))
-              .background(if (copiedUpi) SuccessGreen else GoldTextDark)
-              .clickable { copyToClipboard(context, "UPI ID", config.upiId); copiedUpi = true }
-              .padding(horizontal = 12.dp, vertical = 7.dp),
-            contentAlignment = Alignment.Center,
+        if (config.showUpiIdCopy) {
+          Spacer(Modifier.height(8.dp))
+          // UPI ID Copy Bar
+          Row(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+              .background(Brush.linearGradient(listOf(GoldSoftBg, GoldSoftBgEnd)))
+              .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
           ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-              Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
-              Text(if (copiedUpi) "Copied" else "Copy", style = MaterialTheme.typography.labelMedium, color = SurfaceWhite)
+            Text(
+              text = config.upiId,
+              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+              color = GoldTextDark,
+              modifier = Modifier.weight(1f),
+            )
+            Box(
+              modifier = Modifier.testTag("copy_upi_button").minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (copiedUpi) SuccessGreen else GoldTextDark)
+                .clickable { copyToClipboard(context, "UPI ID", config.upiId); copiedUpi = true }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
+                Text(if (copiedUpi) "Copied" else "Copy", style = MaterialTheme.typography.labelMedium, color = SurfaceWhite)
+              }
             }
           }
         }
@@ -465,32 +467,34 @@ fun DepositDialog(
             modifier = Modifier.fillMaxWidth().testTag("deposit_amount_input"),
           )
           Spacer(Modifier.height(8.dp))
-          if (installedUpiApps.isNotEmpty()) {
-            installedUpiApps.take(4).chunked(2).forEach { pair ->
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { app ->
-                  OutlinedButton(
-                    onClick = { triggerUpiLaunch(app.packageName) },
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, SkyPrimary.copy(alpha = 0.45f)),
-                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize().padding(vertical = 2.dp),
-                  ) {
-                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = OceanBlue, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(app.label, maxLines = 1, style = MaterialTheme.typography.labelMedium, color = OceanBlue)
+          if (config.showDirectUpiButton) {
+            if (installedUpiApps.isNotEmpty()) {
+              installedUpiApps.take(4).chunked(2).forEach { pair ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  pair.forEach { app ->
+                    OutlinedButton(
+                      onClick = { triggerUpiLaunch(app.packageName) },
+                      shape = RoundedCornerShape(12.dp),
+                      border = BorderStroke(1.dp, SkyPrimary.copy(alpha = 0.45f)),
+                      modifier = Modifier.weight(1f).minimumInteractiveComponentSize().padding(vertical = 2.dp),
+                    ) {
+                      Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = OceanBlue, modifier = Modifier.size(14.dp))
+                      Spacer(Modifier.width(4.dp))
+                      Text(app.label, maxLines = 1, style = MaterialTheme.typography.labelMedium, color = OceanBlue)
+                    }
                   }
+                  if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
               }
+              Spacer(Modifier.height(6.dp))
             }
-            Spacer(Modifier.height(6.dp))
+            GradientButton(
+              text = "Open UPI App (${CoimaxFormat.rupee(parsedAmount)})",
+              isSuccess = true,
+              onClick = { triggerUpiLaunch(null) },
+              testTag = "open_upi_app_button",
+            )
           }
-          GradientButton(
-            text = "Open UPI App (${CoimaxFormat.rupee(parsedAmount)})",
-            isSuccess = true,
-            onClick = { triggerUpiLaunch(null) },
-            testTag = "open_upi_app_button",
-          )
           val gatewayUrl = config.paymentGatewayUrl.trim()
           if (config.paymentGatewayEnabled && gatewayUrl.startsWith("https://", ignoreCase = true)) {
             Spacer(Modifier.height(8.dp))

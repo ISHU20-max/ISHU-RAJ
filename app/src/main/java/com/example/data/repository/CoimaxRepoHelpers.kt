@@ -143,6 +143,8 @@ internal fun ConfigEntity.toModel() = AppConfig(
   paymentGatewayEnabled = paymentGatewayEnabled,
   paymentGatewayUrl = paymentGatewayUrl,
   paymentGatewayLabel = paymentGatewayLabel.ifBlank { "Pay Online (Card / UPI)" },
+  showDirectUpiButton = showDirectUpiButton,
+  showUpiIdCopy = showUpiIdCopy,
 )
 
 internal fun AppConfig.toEntity() = ConfigEntity(
@@ -188,6 +190,8 @@ internal fun AppConfig.toEntity() = ConfigEntity(
   paymentGatewayEnabled = paymentGatewayEnabled,
   paymentGatewayUrl = paymentGatewayUrl.trim(),
   paymentGatewayLabel = paymentGatewayLabel.trim().ifBlank { "Pay Online (Card / UPI)" },
+  showDirectUpiButton = showDirectUpiButton,
+  showUpiIdCopy = showUpiIdCopy,
 )
 
 internal fun AppConfigDto.toModel() = AppConfig(
@@ -232,6 +236,8 @@ internal fun AppConfigDto.toModel() = AppConfig(
   paymentGatewayEnabled = paymentGatewayEnabled ?: false,
   paymentGatewayUrl = paymentGatewayUrl.orEmpty(),
   paymentGatewayLabel = paymentGatewayLabel?.takeIf { it.isNotBlank() } ?: "Pay Online (Card / UPI)",
+  showDirectUpiButton = showDirectUpiButton ?: true,
+  showUpiIdCopy = showUpiIdCopy ?: true,
 )
 
 internal fun PlanEntity.toModel(): PlanSpec {

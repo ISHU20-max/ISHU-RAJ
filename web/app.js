@@ -45,6 +45,8 @@
       payment_gateway_enabled: false,
       payment_gateway_url: "",
       payment_gateway_label: "Pay Online (Card / UPI)",
+      show_direct_upi_button: true,
+      show_upi_id_copy: true,
     },
     catalogPlans: [],
     activePlans: [],
@@ -472,6 +474,8 @@
 
   function openDepositModal() {
     const upi = String(state.appConfig.upi_id || "").trim();
+    const showDirectUpi = state.appConfig.show_direct_upi_button !== false;
+    const showUpiCopy = state.appConfig.show_upi_id_copy !== false;
     const appName = state.appConfig.app_name || "Coimax";
     const pgUrl = state.appConfig.payment_gateway_enabled ? safeHttpsUrl(state.appConfig.payment_gateway_url) : "";
     const pgLabel = String(state.appConfig.payment_gateway_label || "Pay Online (Card / UPI)").trim() || "Pay Online (Card / UPI)";
@@ -485,7 +489,7 @@
     showModal(`
       <div class="modal-hdr"><h3>Deposit Funds</h3><button class="close-btn" id="mClose" type="button">✕</button></div>
       <p class="modal-sub" style="font-size:12.5px;line-height:1.45;margin-bottom:10px;">
-        Choose an amount, pay via <b>Dynamic QR</b>${pgUrl ? ", <b>Pay Online</b>," : ""} or <b>UPI App</b>, then submit your 12-digit UTR.
+        Choose an amount, pay via <b>Dynamic QR</b>${pgUrl ? ", <b>Pay Online</b>," : ""}${showDirectUpi ? " or <b>UPI App</b>," : ""} then submit your 12-digit UTR.
       </p>
       ${
         presets.length
@@ -514,22 +518,30 @@
                <div class="qr-svg-wrap" id="depQrWrap"></div>
                <span class="qr-amt-badge" id="depQrBadge">Scan to pay ${rupee(defaultAmt)}</span>
              </div>
-             <a id="depDirectUpiBtn" href="#" class="btn" style="text-decoration:none;margin-bottom:8px;">
-               ⚡ Pay Directly via UPI App
-             </a>
-             <p class="modal-sub" style="font-size:11px;text-align:center;margin-bottom:10px;">
-               Works with PhonePe, GPay, Paytm, FamPay &amp; BHIM
-             </p>`
+             ${
+               showDirectUpi
+                 ? `<a id="depDirectUpiBtn" href="#" class="btn" style="text-decoration:none;margin-bottom:8px;">
+                      ⚡ Pay Directly via UPI App
+                    </a>
+                    <p class="modal-sub" style="font-size:11px;text-align:center;margin-bottom:10px;">
+                      Works with PhonePe, GPay, Paytm, FamPay &amp; BHIM
+                    </p>`
+                 : ""
+             }`
           : ""
       }
       <div id="depTimerBar" class="pay-timer-bar hidden">
         <span>Complete payment &amp; paste UTR</span>
         <span id="depTimerText">05:00</span>
       </div>
-      <div class="upi-box">
-        <div><small style="display:block;font-size:10px;font-weight:700;opacity:0.75;">UPI ID</small><b>${esc(upi || "Ask admin for UPI")}</b></div>
-        <button class="copy-pill" type="button" id="copyUpiBtn">Copy</button>
-      </div>
+      ${
+        showUpiCopy
+          ? `<div class="upi-box">
+               <div><small style="display:block;font-size:10px;font-weight:700;opacity:0.75;">UPI ID</small><b>${esc(upi || "Ask admin for UPI")}</b></div>
+               <button class="copy-pill" type="button" id="copyUpiBtn">Copy</button>
+             </div>`
+          : ""
+      }
       <div class="field">
         <label for="depUtr">UTR / 12-Digit Reference ID</label>
         <input id="depUtr" type="text" placeholder="Enter transaction UTR" />
@@ -595,11 +607,13 @@
     }
 
     $("mClose").onclick = closeModal;
-    $("copyUpiBtn").onclick = () => {
-      if (upi) {
-        navigator.clipboard.writeText(upi).then(() => toast("UPI ID copied!")).catch(() => toast("Copy manually: " + upi));
-      }
-    };
+    if ($("copyUpiBtn")) {
+      $("copyUpiBtn").onclick = () => {
+        if (upi) {
+          navigator.clipboard.writeText(upi).then(() => toast("UPI ID copied!")).catch(() => toast("Copy manually: " + upi));
+        }
+      };
+    }
     $("depSubmitBtn").onclick = async () => {
       const amount = Number($("depAmt").value || 0);
       const utr = $("depUtr").value.trim();

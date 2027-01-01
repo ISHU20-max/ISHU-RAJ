@@ -47,6 +47,8 @@ data class ConfigEntity(
   val paymentGatewayEnabled: Boolean = false,
   val paymentGatewayUrl: String = "",
   val paymentGatewayLabel: String = "Pay Online (Card / UPI)",
+  val showDirectUpiButton: Boolean = true,
+  val showUpiIdCopy: Boolean = true,
 )
 
 @Entity(tableName = "plans")

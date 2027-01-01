@@ -1,4 +1,4 @@
-const CACHE_NAME = "coimax-web-v2-10";
+const CACHE_NAME = "coimax-web-v2-11";
 const SHELL_ASSETS = ["./", "./index.html", "./styles.css", "./palettes.js", "./config.js", "./app.js", "./manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

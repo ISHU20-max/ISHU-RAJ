@@ -102,6 +102,8 @@ data class AppConfigDto(
   @Json(name = "payment_gateway_enabled") val paymentGatewayEnabled: Boolean? = false,
   @Json(name = "payment_gateway_url") val paymentGatewayUrl: String? = "",
   @Json(name = "payment_gateway_label") val paymentGatewayLabel: String? = "Pay Online (Card / UPI)",
+  @Json(name = "show_direct_upi_button") val showDirectUpiButton: Boolean? = true,
+  @Json(name = "show_upi_id_copy") val showUpiIdCopy: Boolean? = true,
 )
 
 @JsonClass(generateAdapter = true)
@@ -125,6 +127,8 @@ data class AppConfigExtrasPatchBody(
   @Json(name = "payment_gateway_enabled") val paymentGatewayEnabled: Boolean,
   @Json(name = "payment_gateway_url") val paymentGatewayUrl: String,
   @Json(name = "payment_gateway_label") val paymentGatewayLabel: String,
+  @Json(name = "show_direct_upi_button") val showDirectUpiButton: Boolean,
+  @Json(name = "show_upi_id_copy") val showUpiIdCopy: Boolean,
 )
 
 @JsonClass(generateAdapter = true)

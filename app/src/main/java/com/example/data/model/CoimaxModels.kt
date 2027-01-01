@@ -69,6 +69,8 @@ data class AppConfig(
   val paymentGatewayEnabled: Boolean = false,
   val paymentGatewayUrl: String = "",
   val paymentGatewayLabel: String = "Pay Online (Card / UPI)",
+  val showDirectUpiButton: Boolean = true,
+  val showUpiIdCopy: Boolean = true,
 )
 
 data class PlanSpec(

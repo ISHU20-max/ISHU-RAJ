@@ -1290,6 +1290,8 @@ class CoimaxRepository(
         paymentGatewayEnabled = cleanConfig.paymentGatewayEnabled,
         paymentGatewayUrl = cleanConfig.paymentGatewayUrl.trim(),
         paymentGatewayLabel = cleanConfig.paymentGatewayLabel.trim().ifBlank { "Pay Online (Card / UPI)" },
+        showDirectUpiButton = cleanConfig.showDirectUpiButton,
+        showUpiIdCopy = cleanConfig.showUpiIdCopy,
       )
       runCatching {
         withTokenRetry {
@@ -1314,6 +1316,8 @@ class CoimaxRepository(
               paymentGatewayEnabled = merged.paymentGatewayEnabled,
               paymentGatewayUrl = merged.paymentGatewayUrl,
               paymentGatewayLabel = merged.paymentGatewayLabel,
+              showDirectUpiButton = merged.showDirectUpiButton,
+              showUpiIdCopy = merged.showUpiIdCopy,
             )
           )
         }

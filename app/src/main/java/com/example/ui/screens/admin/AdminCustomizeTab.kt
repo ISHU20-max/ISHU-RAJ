@@ -219,6 +219,8 @@ fun AdminFullConfigTab(
   var pgEnabled by remember(config.paymentGatewayEnabled) { mutableStateOf(config.paymentGatewayEnabled) }
   var pgUrl by remember(config.paymentGatewayUrl) { mutableStateOf(config.paymentGatewayUrl) }
   var pgLabel by remember(config.paymentGatewayLabel) { mutableStateOf(config.paymentGatewayLabel.ifBlank { "Pay Online (Card / UPI)" }) }
+  var showDirectUpi by remember(config.showDirectUpiButton) { mutableStateOf(config.showDirectUpiButton) }
+  var showUpiCopy by remember(config.showUpiIdCopy) { mutableStateOf(config.showUpiIdCopy) }
   var pgError by remember { mutableStateOf("") }
 
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -368,6 +370,47 @@ fun AdminFullConfigTab(
         Text(pgError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
       }
 
+      Spacer(Modifier.height(8.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text("Pay Directly via UPI App", style = MaterialTheme.typography.titleSmall, color = glass.titleText)
+          Text(
+            if (showDirectUpi) "Shown in App & Website Deposit screen" else "Hidden from users",
+            style = MaterialTheme.typography.bodySmall,
+            color = glass.mutedText,
+          )
+        }
+        AnimatedLiquidSwitch(
+          checked = showDirectUpi,
+          onCheckedChange = { showDirectUpi = it },
+          testTag = "toggle_show_direct_upi",
+        )
+      }
+      Spacer(Modifier.height(6.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text("UPI ID & Copy Box", style = MaterialTheme.typography.titleSmall, color = glass.titleText)
+          Text(
+            if (showUpiCopy) "Shown in App & Website Deposit screen" else "Hidden from users",
+            style = MaterialTheme.typography.bodySmall,
+            color = glass.mutedText,
+          )
+        }
+        AnimatedLiquidSwitch(
+          checked = showUpiCopy,
+          onCheckedChange = { showUpiCopy = it },
+          testTag = "toggle_show_upi_copy",
+        )
+      }
+
       Spacer(Modifier.height(10.dp))
       GradientButton(
         text = if (isBusy) "Saving..." else "Save All App Settings",
@@ -409,6 +452,8 @@ fun AdminFullConfigTab(
               paymentGatewayEnabled = pgEnabled,
               paymentGatewayUrl = cleanPgUrl,
               paymentGatewayLabel = pgLabel.trim().ifBlank { "Pay Online (Card / UPI)" },
+              showDirectUpiButton = showDirectUpi,
+              showUpiIdCopy = showUpiCopy,
             )
           )
         },
