@@ -327,3 +327,18 @@ enum class BackendMode {
   SUPABASE_LIVE,
   LOCAL_PREVIEW,
 }
+
+data class GatewayConfigStatus(
+  val providerName: String = "TTPay",
+  val apiBaseUrl: String = "",
+  val payinEnabled: Boolean = false,
+  val payoutEnabled: Boolean = false,
+  val hasPayinKey: Boolean = false,
+  val payinKeyTail: String = "",
+  val hasPayoutKey: Boolean = false,
+  val payoutKeyTail: String = "",
+  val hasWebhookSecret: Boolean = false,
+  val webhookSecretTail: String = "",
+  val updatedAt: String = "",
+)
+

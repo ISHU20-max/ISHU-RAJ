@@ -71,6 +71,7 @@ import com.example.ui.components.GradientOceanHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.copyToClipboard
 import com.example.ui.screens.admin.AdminFullConfigTab
+import com.example.ui.screens.admin.AdminGatewayKeysCard
 import com.example.ui.screens.admin.AdminNotifyTab
 import com.example.ui.screens.admin.AdminPlansContent
 import com.example.ui.screens.admin.AdminPopupTab
@@ -100,6 +101,8 @@ fun AdminPanelScreen(
   onBroadcastNotification: (String) -> Unit,
   onCreditDueIncomeNow: () -> Unit,
   onUpdateConfig: (AppConfig) -> Unit,
+  onSaveGatewayConfig: (String, String, Boolean, Boolean, String, String, String) -> Unit,
+  onClearGatewayKeys: () -> Unit,
   onUploadImage: (Uri, String, String?, (Result<ImageUploadResult>) -> Unit) -> Unit,
   onToggleDarkMode: (() -> Unit)? = null,
 ) {
@@ -334,7 +337,19 @@ fun AdminPanelScreen(
           4 -> item { AdminPlansContent(state.catalogPlans, state.isBusy, onUpsertPlan, onDeletePlan, onReorderPlans, onUploadImage) }
           5 -> item { AdminPopupTab(state.config, state.isBusy, onUpdateConfig, onUploadImage) }
           6 -> item { AdminNotifyTab(state.isBusy, onBroadcastNotification) }
-          7 -> item { AdminFullConfigTab(state.config, state.isBusy, onUpdateConfig, onCreditDueIncomeNow, onUploadImage) }
+          7 -> {
+            item { AdminFullConfigTab(state.config, state.isBusy, onUpdateConfig, onCreditDueIncomeNow, onUploadImage) }
+            item {
+              AdminGatewayKeysCard(
+                gatewayConfig = state.gatewayConfig,
+                isBusy = state.isBusy,
+                isLiveBackend = state.backendMode == BackendMode.SUPABASE_LIVE,
+                errorText = state.gatewayError,
+                onSave = onSaveGatewayConfig,
+                onClearKeys = onClearGatewayKeys,
+              )
+            }
+          }
           8 -> item { AdminUiStudioTab(state.config, state.darkMode, state.isBusy, onToggleDarkMode, onUpdateConfig) }
         }
         item { Spacer(Modifier.height(96.dp)) }

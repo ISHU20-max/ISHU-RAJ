@@ -465,6 +465,8 @@ private fun AuthenticatedShell(
               onBroadcastNotification = vm::adminBroadcastNotification,
               onCreditDueIncomeNow = vm::adminCreditDueIncomeNow,
               onUpdateConfig = vm::updateGlobalConfig,
+              onSaveGatewayConfig = vm::saveGatewayConfig,
+              onClearGatewayKeys = vm::clearGatewayKeys,
               onUploadImage = vm::uploadAdminImage,
               onToggleDarkMode = vm::toggleDarkMode,
             )

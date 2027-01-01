@@ -370,3 +370,30 @@ data class AdminUserFullDto(
   @Json(name = "coin_qty") val coinQty: Int = 0,
   @Json(name = "referrals_count") val referralsCount: Int? = 0,
 )
+
+@JsonClass(generateAdapter = true)
+data class GatewayConfigDto(
+  @Json(name = "provider_name") val providerName: String? = "TTPay",
+  @Json(name = "api_base_url") val apiBaseUrl: String? = "",
+  @Json(name = "payin_enabled") val payinEnabled: Boolean? = false,
+  @Json(name = "payout_enabled") val payoutEnabled: Boolean? = false,
+  @Json(name = "has_payin_key") val hasPayinKey: Boolean? = false,
+  @Json(name = "payin_key_tail") val payinKeyTail: String? = "",
+  @Json(name = "has_payout_key") val hasPayoutKey: Boolean? = false,
+  @Json(name = "payout_key_tail") val payoutKeyTail: String? = "",
+  @Json(name = "has_webhook_secret") val hasWebhookSecret: Boolean? = false,
+  @Json(name = "webhook_secret_tail") val webhookSecretTail: String? = "",
+  @Json(name = "updated_at") val updatedAt: String? = "",
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminSetGatewayConfigRpc(
+  @Json(name = "p_provider_name") val providerName: String,
+  @Json(name = "p_api_base_url") val apiBaseUrl: String,
+  @Json(name = "p_payin_enabled") val payinEnabled: Boolean,
+  @Json(name = "p_payout_enabled") val payoutEnabled: Boolean,
+  @Json(name = "p_payin_key") val payinKey: String,
+  @Json(name = "p_payout_key") val payoutKey: String,
+  @Json(name = "p_webhook_secret") val webhookSecret: String,
+)
+

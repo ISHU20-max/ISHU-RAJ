@@ -142,4 +142,14 @@ interface SupabaseApi {
 
   @POST("rest/v1/rpc/accrue_all_plan_earnings")
   suspend fun adminCreditDueIncomeNow()
+
+  @POST("rest/v1/rpc/admin_get_gateway_config")
+  suspend fun adminGetGatewayConfig(): GatewayConfigDto
+
+  @POST("rest/v1/rpc/admin_set_gateway_config")
+  suspend fun adminSetGatewayConfig(@Body body: AdminSetGatewayConfigRpc): GatewayConfigDto
+
+  @POST("rest/v1/rpc/admin_clear_gateway_keys")
+  suspend fun adminClearGatewayKeys(): GatewayConfigDto
 }
+

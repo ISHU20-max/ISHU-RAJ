@@ -13,6 +13,7 @@ import com.example.data.model.AppConfig
 import com.example.data.model.AuthStep
 import com.example.data.model.BackendMode
 import com.example.data.model.DepositRequest
+import com.example.data.model.GatewayConfigStatus
 import com.example.data.model.LedgerEntry
 import com.example.data.model.NotificationItem
 import com.example.data.model.PlanCatalog
@@ -72,6 +73,8 @@ data class CoimaxUiState(
   val adminUsers: List<AdminUserSummary> = emptyList(),
   val adminDeposits: List<DepositRequest> = emptyList(),
   val adminWithdrawals: List<WithdrawRequest> = emptyList(),
+  val gatewayConfig: GatewayConfigStatus = GatewayConfigStatus(),
+  val gatewayError: String = "",
   // Transient banner / rich modal popup
   val snackMessage: String? = null,
   val richPopup: RichPopupState? = null,
@@ -471,6 +474,8 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
           ledger = emptyList(),
           notifications = emptyList(),
           adminUsers = emptyList(),
+          gatewayConfig = GatewayConfigStatus(),
+          gatewayError = "",
           isAdminUnlocked = false,
           authStep = AuthStep.Login,
           authError = "",
@@ -813,6 +818,13 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
     val wits = repo.getAllWithdrawalsAdmin()
     val cfg = repo.getConfig()
     val plans = repo.getCatalogPlans(includeInactive = true)
+    var gwCfg = _uiState.value.gatewayConfig
+    var gwErr = ""
+    if (repo.backendMode == BackendMode.SUPABASE_LIVE) {
+      repo.getGatewayConfig()
+        .onSuccess { gwCfg = it }
+        .onFailure { gwErr = "Run upgrade_v2_10_gateway_keys.sql in Supabase to manage API keys." }
+    }
     _uiState.update {
       it.copy(
         adminOverview = overview,
@@ -821,6 +833,8 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
         adminWithdrawals = wits,
         config = cfg,
         catalogPlans = plans,
+        gatewayConfig = gwCfg,
+        gatewayError = gwErr,
       )
     }
   }
@@ -1026,6 +1040,86 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
               isBusy = false,
               richPopup = RichPopupState.Notice("Save Failed", CoimaxErrorSanitizer.friendlyMessage(e), isError = true),
+            )
+          }
+        }
+    }
+  }
+
+  fun saveGatewayConfig(
+    providerName: String,
+    apiBaseUrl: String,
+    payinEnabled: Boolean,
+    payoutEnabled: Boolean,
+    payinKey: String,
+    payoutKey: String,
+    webhookSecret: String,
+  ) {
+    viewModelScope.launch {
+      _uiState.update { it.copy(isBusy = true, gatewayError = "") }
+      repo
+        .saveGatewayConfig(
+          providerName = providerName,
+          apiBaseUrl = apiBaseUrl,
+          payinEnabled = payinEnabled,
+          payoutEnabled = payoutEnabled,
+          payinKey = payinKey,
+          payoutKey = payoutKey,
+          webhookSecret = webhookSecret,
+        )
+        .onSuccess { saved ->
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              gatewayConfig = saved,
+              gatewayError = "",
+              richPopup = RichPopupState.Success(
+                title = "Gateway Keys Saved!",
+                message = "Stored securely in the admin-only Supabase table.",
+                badgeText = saved.providerName,
+              ),
+            )
+          }
+        }
+        .onFailure { e ->
+          val msg = CoimaxErrorSanitizer.friendlyMessage(e)
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              gatewayError = msg,
+              richPopup = RichPopupState.Notice("Gateway Save Failed", msg, isError = true),
+            )
+          }
+        }
+    }
+  }
+
+  fun clearGatewayKeys() {
+    viewModelScope.launch {
+      _uiState.update { it.copy(isBusy = true, gatewayError = "") }
+      repo
+        .clearGatewayKeys()
+        .onSuccess { cleared ->
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              gatewayConfig = cleared,
+              gatewayError = "",
+              richPopup = RichPopupState.Success(
+                title = "Gateway Keys Removed",
+                message = "All saved gateway secrets were cleared and toggles turned OFF.",
+                badgeText = cleared.providerName,
+              ),
+            )
+          }
+        }
+        .onFailure { e ->
+          val msg = CoimaxErrorSanitizer.friendlyMessage(e)
+          _uiState.update {
+            it.copy(
+              isBusy = false,
+              gatewayError = msg,
+              richPopup = RichPopupState.Notice("Clear Failed", msg, isError = true),
             )
           }
         }

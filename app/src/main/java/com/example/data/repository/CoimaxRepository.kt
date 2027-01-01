@@ -18,6 +18,7 @@ import com.example.data.model.AvatarPresets
 import com.example.data.model.BackendMode
 import com.example.data.model.DepositRequest
 import com.example.data.model.DurationUnit
+import com.example.data.model.GatewayConfigStatus
 import com.example.data.model.LedgerEntry
 import com.example.data.model.NotificationItem
 import com.example.data.model.PlanCatalog
@@ -31,11 +32,13 @@ import com.example.data.remote.AdminBroadcastNotificationRpc
 import com.example.data.remote.AdminDeletePlanRpc
 import com.example.data.remote.AdminReviewDepositRpc
 import com.example.data.remote.AdminReviewWithdrawRpc
+import com.example.data.remote.AdminSetGatewayConfigRpc
 import com.example.data.remote.AdminUpdateConfigRpc
 import com.example.data.remote.AdminUpdateConfigV2Rpc
 import com.example.data.remote.AdminUpsertPlanRpc
 import com.example.data.remote.AppConfigExtrasPatchBody
 import com.example.data.remote.BuyPlanRpc
+import com.example.data.remote.GatewayConfigDto
 import com.example.data.remote.ProfileDto
 import com.example.data.remote.ProfilePatchBody
 import com.example.data.remote.RequestDepositRpc
@@ -1328,5 +1331,62 @@ class CoimaxRepository(
 
     dao.upsertConfig(cleanConfig.toEntity())
     cleanConfig
+  }
+
+  private fun GatewayConfigDto.toModel(): GatewayConfigStatus =
+    GatewayConfigStatus(
+      providerName = providerName.orEmpty().ifBlank { "TTPay" },
+      apiBaseUrl = apiBaseUrl.orEmpty(),
+      payinEnabled = payinEnabled == true,
+      payoutEnabled = payoutEnabled == true,
+      hasPayinKey = hasPayinKey == true,
+      payinKeyTail = payinKeyTail.orEmpty(),
+      hasPayoutKey = hasPayoutKey == true,
+      payoutKeyTail = payoutKeyTail.orEmpty(),
+      hasWebhookSecret = hasWebhookSecret == true,
+      webhookSecretTail = webhookSecretTail.orEmpty(),
+      updatedAt = updatedAt.orEmpty(),
+    )
+
+  suspend fun getGatewayConfig(): Result<GatewayConfigStatus> = safeCall {
+    require(supabase.isConfigured) { "Live Supabase backend is required for gateway API keys." }
+    withTokenRetry { supabase.api!!.adminGetGatewayConfig().toModel() }
+  }
+
+  suspend fun saveGatewayConfig(
+    providerName: String,
+    apiBaseUrl: String,
+    payinEnabled: Boolean,
+    payoutEnabled: Boolean,
+    payinKey: String,
+    payoutKey: String,
+    webhookSecret: String,
+  ): Result<GatewayConfigStatus> = safeCall {
+    require(supabase.isConfigured) { "Live Supabase backend is required for gateway API keys." }
+    val cleanUrl = apiBaseUrl.trim()
+    if (cleanUrl.isNotBlank()) {
+      require(cleanUrl.startsWith("https://", ignoreCase = true)) { "API Base URL must start with https://" }
+    }
+    if (payinEnabled || payoutEnabled) {
+      require(cleanUrl.isNotBlank()) { "Enter the https:// API Base URL before turning gateway ON." }
+    }
+    withTokenRetry {
+      supabase.api!!.adminSetGatewayConfig(
+        AdminSetGatewayConfigRpc(
+          providerName = providerName.trim().ifBlank { "TTPay" },
+          apiBaseUrl = cleanUrl,
+          payinEnabled = payinEnabled,
+          payoutEnabled = payoutEnabled,
+          payinKey = payinKey.trim(),
+          payoutKey = payoutKey.trim(),
+          webhookSecret = webhookSecret.trim(),
+        )
+      ).toModel()
+    }
+  }
+
+  suspend fun clearGatewayKeys(): Result<GatewayConfigStatus> = safeCall {
+    require(supabase.isConfigured) { "Live Supabase backend is required for gateway API keys." }
+    withTokenRetry { supabase.api!!.adminClearGatewayKeys().toModel() }
   }
 }
