@@ -28,6 +28,7 @@ import com.example.data.remote.ImageUploadResult
 import com.example.data.remote.SupabaseClient
 import com.example.data.repository.CoimaxErrorSanitizer
 import com.example.data.repository.CoimaxRepository
+import com.google.firebase.messaging.FirebaseMessaging
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -122,10 +123,13 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
   val uiState: StateFlow<CoimaxUiState> = _uiState.asStateFlow()
 
   @Volatile private var claimingScratch = false
+  private val seenNotifIds = HashSet<String>()
+  private var seenNotifSeededForUser: String? = null
 
   init {
     bootstrap()
     startPriceTicker()
+    startAdminAlertPoller()
   }
 
   private fun bootstrap() {
@@ -240,6 +244,13 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
     val ledger = repo.getUserLedger(userId)
     val notifs = repo.getUserNotifications(userId)
     val gwPhone = repo.getSavedGatewayPhone(userId)
+    if (seenNotifSeededForUser != userId) {
+      seenNotifIds.clear()
+      seenNotifIds.addAll(notifs.map { it.id })
+      seenNotifSeededForUser = userId
+    } else {
+      seenNotifIds.addAll(notifs.map { it.id })
+    }
     _uiState.update {
       it.copy(
         config = cfg,
@@ -253,6 +264,61 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
         notifications = notifs,
         savedGatewayPhone = gwPhone,
       )
+    }
+    if (profile.role.equals("admin", ignoreCase = true) && repo.backendMode == BackendMode.SUPABASE_LIVE) {
+      syncAdminFcmTokenIfNeeded()
+    }
+  }
+
+  private fun syncAdminFcmTokenIfNeeded() {
+    runCatching {
+      FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+        val clean = token.orEmpty().trim()
+        if (clean.length >= 20) {
+          viewModelScope.launch {
+            repo.registerAdminPushToken(clean)
+          }
+        }
+      }
+    }
+  }
+
+  private fun startAdminAlertPoller() {
+    viewModelScope.launch {
+      while (true) {
+        delay(10_000L)
+        val state = _uiState.value
+        val activeUser = state.user ?: continue
+        if (state.backendMode != BackendMode.SUPABASE_LIVE) continue
+        if (!activeUser.role.equals("admin", ignoreCase = true)) continue
+        runCatching {
+          val fresh = repo.getUserNotifications(activeUser.id)
+          if (seenNotifSeededForUser != activeUser.id) {
+            seenNotifIds.clear()
+            seenNotifIds.addAll(fresh.map { it.id })
+            seenNotifSeededForUser = activeUser.id
+            _uiState.update { it.copy(notifications = fresh) }
+            return@runCatching
+          }
+          val incoming = fresh.filter { !it.isRead && seenNotifIds.add(it.id) }
+          if (incoming.isNotEmpty()) {
+            _uiState.update { it.copy(notifications = fresh, snackMessage = incoming.first().message) }
+            val appCtx = getApplication<Application>()
+            incoming.take(3).forEach { n ->
+              val title =
+                when {
+                  n.message.contains("Withdrawal", ignoreCase = true) -> "New Withdrawal Request"
+                  n.message.contains("Deposit", ignoreCase = true) -> "New Deposit Request"
+                  else -> "Coimax Admin Alert"
+                }
+              AdminAlertHelper.showAlert(appCtx, n.id, title, n.message)
+            }
+            if (state.isAdminUnlocked) {
+              refreshAdminDataInternal()
+            }
+          }
+        }
+      }
     }
   }
 
@@ -465,7 +531,10 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun signOut() {
+    seenNotifIds.clear()
+    seenNotifSeededForUser = null
     viewModelScope.launch {
+      runCatching { repo.unregisterAdminPushToken() }
       repo.signOut()
       _uiState.update {
         it.copy(

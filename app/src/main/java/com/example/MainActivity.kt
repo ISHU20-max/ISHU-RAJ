@@ -1,11 +1,17 @@
 package com.example
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -127,6 +133,29 @@ private fun CoimaxApp(vm: CoimaxViewModel, state: CoimaxUiState) {
   var pendingBuyPlan by remember { mutableStateOf<PlanSpec?>(null) }
   var promoShownKey by remember { mutableStateOf("") }
   var showPromoPopup by remember { mutableStateOf(false) }
+
+  var askedAdminNotif by remember { mutableStateOf(false) }
+  val notifPermissionLauncher = rememberLauncherForActivityResult(
+    ActivityResultContracts.RequestPermission(),
+  ) { }
+
+  LaunchedEffect(state.user?.id, state.user?.role) {
+    val user = state.user ?: return@LaunchedEffect
+    if (
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        user.role.equals("admin", ignoreCase = true) &&
+        !askedAdminNotif
+    ) {
+      askedAdminNotif = true
+      val granted = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.POST_NOTIFICATIONS,
+      ) == PackageManager.PERMISSION_GRANTED
+      if (!granted) {
+        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+      }
+    }
+  }
 
   LaunchedEffect(state.snackMessage) {
     val msg = state.snackMessage ?: return@LaunchedEffect

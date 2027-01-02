@@ -415,4 +415,15 @@ data class CreateGatewayPayinResponse(
   val error: String? = null,
 )
 
+@JsonClass(generateAdapter = true)
+data class RegisterPushTokenRpc(
+  @Json(name = "p_token") val token: String,
+  @Json(name = "p_platform") val platform: String = "android",
+)
+
+@JsonClass(generateAdapter = true)
+data class UnregisterPushTokenRpc(
+  @Json(name = "p_token") val token: String,
+)
+
 

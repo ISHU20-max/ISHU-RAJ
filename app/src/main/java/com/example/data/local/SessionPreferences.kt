@@ -29,6 +29,7 @@ class SessionPreferences(private val context: Context) {
   private val keyEncAccessToken = stringPreferencesKey("enc_access_token")
   private val keyEncRefreshToken = stringPreferencesKey("enc_refresh_token")
   private val keyEncSupabaseUserId = stringPreferencesKey("enc_supabase_user_id")
+  private val keyFcmToken = stringPreferencesKey("fcm_token")
 
   @Volatile var accessToken: String? = null
   @Volatile var refreshToken: String? = null
@@ -170,6 +171,17 @@ class SessionPreferences(private val context: Context) {
     context.coimaxPrefs.edit { prefs ->
       if (clean.length == 10) prefs[gatewayPhoneKey(userId)] = clean
       else prefs.remove(gatewayPhoneKey(userId))
+    }
+  }
+
+  suspend fun getFcmToken(): String =
+    context.coimaxPrefs.data.map { it[keyFcmToken].orEmpty() }.first()
+
+  suspend fun setFcmToken(token: String) {
+    val clean = token.trim()
+    context.coimaxPrefs.edit { prefs ->
+      if (clean.length >= 20) prefs[keyFcmToken] = clean
+      else prefs.remove(keyFcmToken)
     }
   }
 

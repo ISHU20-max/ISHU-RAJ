@@ -64,18 +64,75 @@ Deno.serve(async (req: Request) => {
     const providedSig = req.headers.get("x-signature") ?? "";
     const expectedSig = await hmacHex(webhookSecret, rawBody);
     if (!safeEqual(providedSig, expectedSig)) {
-      return json({ error: "Invalid webhook signature" }, 401);
+      return new Response("invalid signature", { status: 401 });
     }
 
-    // Signature verified. Wallet auto-credit remains guarded until
-    // the SunPay/TTPay status-verify endpoint & payload fields are confirmed.
-    return json(
-      {
-        error: "Webhook signature verified; pay-in status-verify mapping pending before auto-credit.",
-        verified: true,
-      },
-      501,
-    );
+    let payload: Record<string, unknown> = {};
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      return json({ error: "Invalid JSON payload" }, 400);
+    }
+
+    const txObj = payload?.transaction && typeof payload.transaction === "object"
+      ? (payload.transaction as Record<string, unknown>)
+      : {};
+    const dataObj = payload?.data && typeof payload.data === "object"
+      ? (payload.data as Record<string, unknown>)
+      : {};
+
+    const eventName = String(payload?.event ?? dataObj?.event ?? "").trim().slice(0, 64);
+    const orderId = String(
+      payload?.order_id ?? payload?.merchant_order_id ?? dataObj?.order_id ?? dataObj?.merchant_order_id ?? "",
+    ).trim().slice(0, 100);
+    const providerRef = String(
+      txObj?.id ?? payload?.payin_id ?? payload?.transaction_id ?? dataObj?.id ?? "",
+    ).trim().slice(0, 100);
+    const rawStatus = String(
+      payload?.status ?? txObj?.status ?? dataObj?.status ?? "",
+    ).trim().toLowerCase().slice(0, 64);
+
+    if (orderId || providerRef) {
+      let existing: { id: string; status: string } | null = null;
+      if (orderId) {
+        const res = await service
+          .from("payment_gateway_orders")
+          .select("id, status")
+          .eq("order_ref", orderId)
+          .maybeSingle();
+        existing = res.data ?? null;
+      }
+      if (!existing && providerRef) {
+        const res = await service
+          .from("payment_gateway_orders")
+          .select("id, status")
+          .eq("provider_ref", providerRef)
+          .maybeSingle();
+        existing = res.data ?? null;
+      }
+
+      if (existing && existing.status !== "approved" && existing.status !== "credited") {
+        const tag = [eventName, rawStatus].filter(Boolean).join(":").slice(0, 64) || "webhook_received";
+        const isTerminalFail = rawStatus === "failed" || rawStatus === "expired" || rawStatus === "cancelled";
+        await service
+          .from("payment_gateway_orders")
+          .update({
+            raw_status: `wh_${tag}`.slice(0, 64),
+            status: isTerminalFail ? "failed" : existing.status,
+            ...(providerRef ? { provider_ref: providerRef } : {}),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", existing.id);
+      }
+    }
+
+    // Acknowledge webhook with HTTP 200 "ok" per SunPay docs.
+    // Auto wallet credit stays paused until SunPay's Pay-in status-verify
+    // endpoint is added here to re-verify payment server-side.
+    return new Response("ok", {
+      status: 200,
+      headers: { "Content-Type": "text/plain" },
+    });
   } catch (err) {
     console.error("gateway-webhook error:", err instanceof Error ? err.message : "unknown");
     return json({ error: "Webhook processing failed" }, 500);

@@ -154,5 +154,11 @@ interface SupabaseApi {
 
   @POST("functions/v1/gateway-payin")
   suspend fun createGatewayPayin(@Body body: CreateGatewayPayinBody): CreateGatewayPayinResponse
+
+  @POST("rest/v1/rpc/register_admin_push_token")
+  suspend fun registerAdminPushToken(@Body body: RegisterPushTokenRpc)
+
+  @POST("rest/v1/rpc/unregister_admin_push_token")
+  suspend fun unregisterAdminPushToken(@Body body: UnregisterPushTokenRpc)
 }
 

@@ -70,6 +70,9 @@
     promoShownKey: "",
     pendingOtpEmail: "",
     pendingOtpType: "signup",
+    adminAlertTimer: null,
+    seenNotifIds: new Set(),
+    seenNotifsSeededFor: null,
   };
 
   // Identical deterministic market engine mirrored from Android MarketPriceEngine.kt
@@ -779,6 +782,8 @@
   }
 
   function openNotificationsModal() {
+    const isAdmin = state.profile && state.profile.role === "admin";
+    const canAskBrowser = isAdmin && typeof Notification !== "undefined" && Notification.permission === "default";
     const html = state.notifications.length
       ? state.notifications
           .map(
@@ -791,10 +796,22 @@
       : `<p style="font-size:13px;color:var(--muted);">You're all caught up!</p>`;
     showModal(`
       <div class="modal-hdr"><h3>Notifications</h3><button class="close-btn" id="mClose">✕</button></div>
+      ${canAskBrowser ? `<button class="btn btn-gold" id="enableBrowserAlertsBtn" style="margin-bottom:10px;padding:10px;">🔔 Enable Deposit / Withdraw Alerts</button>` : ""}
       <div style="max-height:55vh;overflow-y:auto;">${html}</div>
       ${state.notifications.some((n) => !n.is_read) ? `<button class="btn btn-outline" id="markReadBtn" style="margin-top:12px;">Mark All Read</button>` : ""}
     `);
     $("mClose").onclick = closeModal;
+    if ($("enableBrowserAlertsBtn")) {
+      $("enableBrowserAlertsBtn").onclick = async () => {
+        try {
+          const perm = await Notification.requestPermission();
+          toast(perm === "granted" ? "Browser alerts enabled!" : "Browser alerts blocked by browser settings.");
+          if (perm === "granted") $("enableBrowserAlertsBtn").remove();
+        } catch (_e) {
+          toast("Notifications are not supported in this browser.");
+        }
+      };
+    }
     if ($("markReadBtn")) {
       $("markReadBtn").onclick = async () => {
         await sb.rpc("mark_all_notifications_read");
@@ -1156,11 +1173,85 @@
     state.ledger = ledR.data || [];
     state.referrals = refR.data || [];
     state.notifications = notifR.data || [];
+    if (state.seenNotifsSeededFor !== uid) {
+      state.seenNotifIds = new Set(state.notifications.map((n) => n.id));
+      state.seenNotifsSeededFor = uid;
+    } else {
+      state.notifications.forEach((n) => state.seenNotifIds.add(n.id));
+    }
 
     applyThemeNow();
     setBrandLogos();
     renderHomeAndStats();
     maybeShowPromoPopup();
+    if (state.profile && state.profile.role === "admin") startAdminAlertPoller();
+    else stopAdminAlertPoller();
+  }
+
+  function playAdminChime() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 880;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      setTimeout(() => { osc.stop(); ctx.close(); }, 180);
+    } catch (_e) {}
+  }
+
+  function startAdminAlertPoller() {
+    if (state.adminAlertTimer || !sb) return;
+    state.adminAlertTimer = setInterval(async () => {
+      if (!state.user || !state.profile || state.profile.role !== "admin") return;
+      try {
+        const uid = state.user.id;
+        const { data } = await sb
+          .from("notifications")
+          .select("*")
+          .eq("user_id", uid)
+          .order("created_at", { ascending: false })
+          .limit(50);
+        const list = data || [];
+        if (state.seenNotifsSeededFor !== uid) {
+          state.seenNotifIds = new Set(list.map((n) => n.id));
+          state.seenNotifsSeededFor = uid;
+          state.notifications = list;
+          return;
+        }
+        const incoming = list.filter((n) => !n.is_read && !state.seenNotifIds.has(n.id));
+        list.forEach((n) => state.seenNotifIds.add(n.id));
+        state.notifications = list;
+        if (incoming.length) {
+          renderHomeAndStats();
+          const latest = incoming[0];
+          toast(latest.message);
+          playAdminChime();
+          if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+            const title = /withdrawal/i.test(latest.message)
+              ? "New Withdrawal Request"
+              : /deposit/i.test(latest.message)
+                ? "New Deposit Request"
+                : "Coimax Admin Alert";
+            try { new Notification(title, { body: latest.message }); } catch (_e) {}
+          }
+        }
+      } catch (_e) {}
+    }, 10000);
+  }
+
+  function stopAdminAlertPoller() {
+    if (state.adminAlertTimer) {
+      clearInterval(state.adminAlertTimer);
+      state.adminAlertTimer = null;
+    }
+    state.seenNotifIds = new Set();
+    state.seenNotifsSeededFor = null;
   }
 
   function showAuthenticated() {
@@ -1174,6 +1265,7 @@
     $("mainApp").classList.add("hidden");
     $("authView").classList.remove("hidden");
     stopMarketChart();
+    stopAdminAlertPoller();
   }
 
   // Event bindings

@@ -43,8 +43,10 @@ import com.example.data.remote.CreateGatewayPayinResponse
 import com.example.data.remote.GatewayConfigDto
 import com.example.data.remote.ProfileDto
 import com.example.data.remote.ProfilePatchBody
+import com.example.data.remote.RegisterPushTokenRpc
 import com.example.data.remote.RequestDepositRpc
 import com.example.data.remote.RequestWithdrawRpc
+import com.example.data.remote.UnregisterPushTokenRpc
 import com.example.data.remote.SupabaseClient
 import com.example.data.remote.SupabaseRecoverBody
 import com.example.data.remote.SupabaseRefreshBody
@@ -1396,6 +1398,28 @@ class CoimaxRepository(
   suspend fun getSavedGatewayPhone(userId: String): String = prefs.getGatewayPhone(userId)
 
   suspend fun saveGatewayPhone(userId: String, phone: String) = prefs.setGatewayPhone(userId, phone)
+
+  suspend fun registerAdminPushToken(token: String) {
+    val clean = token.trim()
+    if (clean.length < 20) return
+    prefs.setFcmToken(clean)
+    if (!supabase.isConfigured) return
+    runCatching {
+      withTokenRetry {
+        supabase.api!!.registerAdminPushToken(RegisterPushTokenRpc(token = clean, platform = "android"))
+      }
+    }
+  }
+
+  suspend fun unregisterAdminPushToken() {
+    val token = prefs.getFcmToken().trim()
+    if (token.length < 20 || !supabase.isConfigured) return
+    runCatching {
+      withTokenRetry {
+        supabase.api!!.unregisterAdminPushToken(UnregisterPushTokenRpc(token = token))
+      }
+    }
+  }
 
   suspend fun createGatewayPayin(
     amount: Double,
