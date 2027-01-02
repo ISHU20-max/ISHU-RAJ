@@ -171,6 +171,8 @@ fun DepositDialog(
   config: AppConfig,
   userUid: String,
   isBusy: Boolean,
+  isLiveBackend: Boolean = false,
+  onCreateGatewayPayin: ((Double, String, (Result<Pair<String, String>>) -> Unit) -> Unit)? = null,
   onDismiss: () -> Unit,
   onSubmit: (Double, String) -> Unit,
 ) {
@@ -180,7 +182,9 @@ fun DepositDialog(
   val scope = rememberCoroutineScope()
   val presets = listOf(300, 1000, 5000, 20000, 50000, 100000)
   var amountText by remember { mutableStateOf("1000") }
+  var phoneText by remember { mutableStateOf("") }
   var utrText by remember { mutableStateOf("") }
+  var gatewayOrderRef by remember { mutableStateOf("") }
   val paymentNote = remember(userUid) { DynamicQrHelper.generatePaymentNote(userUid) }
   var copiedUpi by remember { mutableStateOf(false) }
   var copiedNote by remember { mutableStateOf(false) }
@@ -494,6 +498,79 @@ fun DepositDialog(
               onClick = { triggerUpiLaunch(null) },
               testTag = "open_upi_app_button",
             )
+          }
+          if (isLiveBackend && onCreateGatewayPayin != null) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+              value = phoneText,
+              onValueChange = { phoneText = it.filter { ch -> ch.isDigit() }.take(10); localError = "" },
+              label = { Text("Mobile Number (for Online Gateway)") },
+              placeholder = { Text("10-digit number") },
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+              singleLine = true,
+              shape = RoundedCornerShape(14.dp),
+              colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = glass.inputBg,
+                focusedContainerColor = glass.inputBg,
+                unfocusedBorderColor = glass.border,
+                focusedBorderColor = SkyPrimary,
+                focusedTextColor = glass.titleText,
+                unfocusedTextColor = glass.titleText,
+              ),
+              modifier = Modifier.fillMaxWidth().testTag("gateway_phone_input"),
+            )
+            Spacer(Modifier.height(6.dp))
+            GradientButton(
+              text = if (isBusy) "Creating Order..." else "Pay Online (Instant UPI Gateway)",
+              isGold = true,
+              isLoading = isBusy,
+              enabled = !isBusy,
+              onClick = {
+                if (parsedAmount < config.minDep || parsedAmount > config.maxDep) {
+                  localError = "Enter amount between ₹${config.minDep.toInt()} and ₹${config.maxDep.toInt()}."
+                  return@GradientButton
+                }
+                if (phoneText.length != 10) {
+                  localError = "Enter a valid 10-digit mobile number for online gateway."
+                  return@GradientButton
+                }
+                localError = ""
+                onCreateGatewayPayin(parsedAmount, phoneText) { result ->
+                  result.onSuccess { (checkoutUrl, orderRef) ->
+                    gatewayOrderRef = orderRef
+                    if (checkoutUrl.startsWith("https://", ignoreCase = true)) {
+                      val opened = runCatching {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(checkoutUrl)).apply {
+                          if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
+                        true
+                      }.getOrDefault(false)
+                      if (opened) {
+                        showTimer = true
+                        Toast.makeText(context, "Order $orderRef created!", Toast.LENGTH_SHORT).show()
+                      } else {
+                        localError = "Could not open checkout link. Please try again."
+                      }
+                    } else {
+                      localError = "Gateway did not return a valid HTTPS checkout link."
+                    }
+                  }.onFailure { err ->
+                    localError = err.message ?: "Online gateway is currently unavailable."
+                  }
+                }
+              },
+              testTag = "pay_via_gateway_api_button",
+            )
+            if (gatewayOrderRef.isNotBlank()) {
+              Spacer(Modifier.height(3.dp))
+              Text(
+                "Order Ref: $gatewayOrderRef",
+                style = MaterialTheme.typography.labelSmall,
+                color = SuccessGreen,
+                textAlign = TextAlign.Center,
+              )
+            }
           }
           val gatewayUrl = config.paymentGatewayUrl.trim()
           if (config.paymentGatewayEnabled && gatewayUrl.startsWith("https://", ignoreCase = true)) {

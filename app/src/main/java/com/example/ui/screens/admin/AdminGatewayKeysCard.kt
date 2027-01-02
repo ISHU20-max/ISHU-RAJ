@@ -162,7 +162,7 @@ fun AdminGatewayKeysCard(
     GatewayPlainField(
       value = apiBaseUrl,
       onValueChange = { apiBaseUrl = it.trim(); localError = "" },
-      label = "API Base URL (https://...)",
+      label = "API Base URL (https://ttpay.buzz/api/public)",
       keyboardType = KeyboardType.Uri,
       testTag = "gateway_base_url_input",
     )

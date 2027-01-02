@@ -48,11 +48,17 @@ serve(async (req: Request) => {
 
     validateSafeHttpsUrl(gw.apiBaseUrl);
 
-    // TODO: Confirm exact TTPay Payout endpoint path, auth header name, request fields,
-    // and status response from https://ttpay.buzz/docs screenshots before enabling live payouts.
+    // Confirmed from SunPay/TTPay docs & PHP sample:
+    // Endpoint: POST ${gw.apiBaseUrl}/v1/payouts (Base URL: https://ttpay.buzz/api/public)
+    // Auth headers: X-Api-Key: <payoutApiKey>, X-Signature: HMAC-SHA256 hex(rawJsonBody, signingSecret)
+    // Required body: { payout_id, amount, currency: "INR", method, beneficiary_name, beneficiary_account }
+    // Optional: ifsc; status check: GET /v1/payouts/status/{payout_id}; timeout: 30s
+    // TODO: Confirm exact UPI method string and whether payout uses the same signing secret
+    // (or GATEWAY_PAYOUT_SECRET env override) before replacing this 501 with live fetch().
     return jsonResponse(
       {
-        error: "TTPay payout endpoint specification pending confirmation from docs.",
+        error: "TTPay payout method string & signing secret confirmation pending from docs.",
+        endpoint: `${gw.apiBaseUrl.replace(/\/$/, "")}/v1/payouts`,
         withdraw_id: withdrawId,
         configured: true,
       },

@@ -151,5 +151,8 @@ interface SupabaseApi {
 
   @POST("rest/v1/rpc/admin_clear_gateway_keys")
   suspend fun adminClearGatewayKeys(): GatewayConfigDto
+
+  @POST("functions/v1/gateway-payin")
+  suspend fun createGatewayPayin(@Body body: CreateGatewayPayinBody): CreateGatewayPayinResponse
 }
 

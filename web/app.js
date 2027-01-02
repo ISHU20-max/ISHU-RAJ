@@ -502,6 +502,14 @@
         <label for="depAmt">Amount (${rupee(min)} – ${rupee(max)})</label>
         <input id="depAmt" type="number" inputmode="numeric" min="${min}" max="${max}" value="${defaultAmt}" placeholder="Enter amount" />
       </div>
+      <div class="field">
+        <label for="depPhone">Mobile Number (for Online Gateway)</label>
+        <input id="depPhone" type="tel" inputmode="numeric" maxlength="10" value="${esc(String((state.profile && state.profile.phone) || "").replace(/\D/g, "").slice(-10))}" placeholder="10-digit mobile number" />
+      </div>
+      <button id="depGatewayApiBtn" type="button" class="btn btn-gold" style="margin-bottom:8px;">
+        ⚡ Pay Online (Instant UPI Gateway)
+      </button>
+      <p id="depGatewayOrderInfo" class="modal-sub hidden" style="font-size:11.5px;text-align:center;color:var(--success);font-weight:700;margin-bottom:8px;"></p>
       ${
         pgUrl
           ? `<a id="depGatewayBtn" href="${esc(pgUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-gold" style="text-decoration:none;margin-bottom:8px;">
@@ -587,6 +595,59 @@
         updateQrAndUpi();
       });
     });
+
+    if ($("depGatewayApiBtn")) {
+      $("depGatewayApiBtn").addEventListener("click", async () => {
+        const amt = Number($("depAmt").value || 0);
+        const phone = String(($("depPhone") && $("depPhone").value) || "").replace(/\D/g, "");
+        if (amt < min || amt > max) return toast(`Enter amount between ${rupee(min)} and ${rupee(max)}.`);
+        if (phone.length !== 10) return toast("Enter a valid 10-digit mobile number for online gateway.");
+        if (!sb) return toast("Website is not connected yet.");
+        const btn = $("depGatewayApiBtn");
+        btn.disabled = true;
+        btn.textContent = "Creating payment order…";
+        try {
+          const { data, error } = await sb.functions.invoke("gateway-payin", {
+            body: {
+              amount: amt,
+              customer_phone: phone,
+              customer_name: (state.profile && state.profile.name) || "Coimax User",
+              customer_email: (state.profile && state.profile.email) || (state.user && state.user.email) || "",
+              return_url: window.location.href.split("?")[0],
+            },
+          });
+          if (error) {
+            let msg = "Online gateway is currently paused. Use QR or UPI below.";
+            try {
+              if (error.context && typeof error.context.json === "function") {
+                const payload = await error.context.json();
+                if (payload && payload.error) msg = payload.error;
+              } else if (error.message) {
+                msg = error.message;
+              }
+            } catch (_e) {}
+            toast(msg);
+            return;
+          }
+          const checkout = data && safeHttpsUrl(data.checkout_url);
+          if (!checkout) {
+            toast((data && data.error) || "Gateway did not return a valid checkout link.");
+            return;
+          }
+          if ($("depGatewayOrderInfo") && data.order_ref) {
+            $("depGatewayOrderInfo").textContent = "Order Ref: " + data.order_ref;
+            $("depGatewayOrderInfo").classList.remove("hidden");
+          }
+          window.open(checkout, "_blank", "noopener,noreferrer");
+          startDepTimer("Checkout opened! Complete payment to update your order.");
+        } catch (_err) {
+          toast("Could not connect to payment gateway. Please try QR / UPI.");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "⚡ Pay Online (Instant UPI Gateway)";
+        }
+      });
+    }
 
     if ($("depGatewayBtn")) {
       $("depGatewayBtn").addEventListener("click", () => {

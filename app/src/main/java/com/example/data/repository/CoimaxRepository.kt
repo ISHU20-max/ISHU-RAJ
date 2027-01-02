@@ -38,6 +38,8 @@ import com.example.data.remote.AdminUpdateConfigV2Rpc
 import com.example.data.remote.AdminUpsertPlanRpc
 import com.example.data.remote.AppConfigExtrasPatchBody
 import com.example.data.remote.BuyPlanRpc
+import com.example.data.remote.CreateGatewayPayinBody
+import com.example.data.remote.CreateGatewayPayinResponse
 import com.example.data.remote.GatewayConfigDto
 import com.example.data.remote.ProfileDto
 import com.example.data.remote.ProfilePatchBody
@@ -1388,5 +1390,46 @@ class CoimaxRepository(
   suspend fun clearGatewayKeys(): Result<GatewayConfigStatus> = safeCall {
     require(supabase.isConfigured) { "Live Supabase backend is required for gateway API keys." }
     withTokenRetry { supabase.api!!.adminClearGatewayKeys().toModel() }
+  }
+
+  suspend fun createGatewayPayin(
+    amount: Double,
+    customerPhone: String,
+    customerName: String,
+    customerEmail: String,
+    returnUrl: String = "",
+  ): Result<CreateGatewayPayinResponse> = runCatching {
+    require(supabase.isConfigured) { "Live Supabase connection required for online gateway." }
+    val digits = customerPhone.filter { it.isDigit() }
+    val cleanPhone = if (digits.length >= 10) digits.takeLast(10) else ""
+    require(cleanPhone.length == 10) { "Enter a valid 10-digit mobile number." }
+
+    val resp = try {
+      withTokenRetry {
+        supabase.api!!.createGatewayPayin(
+          CreateGatewayPayinBody(
+            amount = amount,
+            customerPhone = cleanPhone,
+            customerName = customerName.trim().take(80),
+            customerEmail = customerEmail.trim().take(120),
+            returnUrl = returnUrl.trim(),
+          )
+        )
+      }
+    } catch (e: HttpException) {
+      val errText = runCatching { e.response()?.errorBody()?.string().orEmpty() }.getOrDefault("")
+      val serverMsg = Regex("\"error\"\\s*:\\s*\"([^\"]+)\"").find(errText)?.groupValues?.getOrNull(1)
+      when {
+        e.code() == 503 -> error(serverMsg ?: "Online gateway is currently paused. Use QR or UPI above.")
+        !serverMsg.isNullOrBlank() -> error(serverMsg)
+        else -> error("Gateway request failed (${e.code()}). Please try QR / UPI.")
+      }
+    }
+
+    val url = resp.checkoutUrl.orEmpty().trim()
+    require(url.startsWith("https://", ignoreCase = true)) {
+      resp.error ?: "Gateway did not return a valid checkout link."
+    }
+    resp
   }
 }

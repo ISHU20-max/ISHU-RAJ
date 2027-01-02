@@ -40,7 +40,7 @@ class SupabaseClient(
     val client =
       OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(35, TimeUnit.SECONDS)
         .addInterceptor { chain ->
           val req = chain.request()
           val path = req.url.encodedPath

@@ -260,6 +260,8 @@ private fun CoimaxApp(vm: CoimaxViewModel, state: CoimaxUiState) {
         config = state.config,
         userUid = state.user!!.uid,
         isBusy = state.isBusy,
+        isLiveBackend = state.backendMode == com.example.data.model.BackendMode.SUPABASE_LIVE,
+        onCreateGatewayPayin = vm::createGatewayPayin,
         onDismiss = { showDeposit = false },
         onSubmit = { amount, utr ->
           vm.submitDeposit(amount, utr) { showDeposit = false }

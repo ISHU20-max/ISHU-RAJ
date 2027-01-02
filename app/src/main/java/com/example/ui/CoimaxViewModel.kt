@@ -1126,6 +1126,35 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
     }
   }
 
+  fun createGatewayPayin(
+    amount: Double,
+    customerPhone: String,
+    onResult: (Result<Pair<String, String>>) -> Unit,
+  ) {
+    val user = _uiState.value.user ?: run {
+      onResult(Result.failure(IllegalStateException("Please sign in first.")))
+      return
+    }
+    val email = if (user.identifier.contains("@")) user.identifier else ""
+    val portalUrl = _uiState.value.config.webPortalUrl.trim()
+    viewModelScope.launch {
+      _uiState.update { it.copy(isBusy = true) }
+      repo.createGatewayPayin(
+        amount = amount,
+        customerPhone = customerPhone,
+        customerName = user.name,
+        customerEmail = email,
+        returnUrl = portalUrl,
+      ).onSuccess { resp ->
+        _uiState.update { it.copy(isBusy = false) }
+        onResult(Result.success(resp.checkoutUrl.orEmpty() to resp.orderRef.orEmpty()))
+      }.onFailure { e ->
+        _uiState.update { it.copy(isBusy = false) }
+        onResult(Result.failure(e))
+      }
+    }
+  }
+
   fun uploadAdminImage(
     uri: Uri,
     categoryPrefix: String,

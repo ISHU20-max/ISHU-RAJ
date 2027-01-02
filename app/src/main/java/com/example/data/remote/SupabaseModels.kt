@@ -397,3 +397,22 @@ data class AdminSetGatewayConfigRpc(
   @Json(name = "p_webhook_secret") val webhookSecret: String,
 )
 
+@JsonClass(generateAdapter = true)
+data class CreateGatewayPayinBody(
+  val amount: Double,
+  @Json(name = "customer_phone") val customerPhone: String,
+  @Json(name = "customer_name") val customerName: String = "",
+  @Json(name = "customer_email") val customerEmail: String = "",
+  @Json(name = "return_url") val returnUrl: String = "",
+)
+
+@JsonClass(generateAdapter = true)
+data class CreateGatewayPayinResponse(
+  val success: Boolean? = false,
+  @Json(name = "order_ref") val orderRef: String? = "",
+  @Json(name = "provider_ref") val providerRef: String? = "",
+  @Json(name = "checkout_url") val checkoutUrl: String? = "",
+  val error: String? = null,
+)
+
+
