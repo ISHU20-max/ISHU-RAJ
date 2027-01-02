@@ -1173,10 +1173,12 @@
     state.ledger = ledR.data || [];
     state.referrals = refR.data || [];
     state.notifications = notifR.data || [];
+    let newAdminAlerts = [];
     if (state.seenNotifsSeededFor !== uid) {
       state.seenNotifIds = new Set(state.notifications.map((n) => n.id));
       state.seenNotifsSeededFor = uid;
     } else {
+      newAdminAlerts = state.notifications.filter((n) => !n.is_read && !state.seenNotifIds.has(n.id));
       state.notifications.forEach((n) => state.seenNotifIds.add(n.id));
     }
 
@@ -1184,8 +1186,24 @@
     setBrandLogos();
     renderHomeAndStats();
     maybeShowPromoPopup();
-    if (state.profile && state.profile.role === "admin") startAdminAlertPoller();
-    else stopAdminAlertPoller();
+    if (state.profile && state.profile.role === "admin") {
+      if (newAdminAlerts.length) {
+        const latest = newAdminAlerts[0];
+        toast(latest.message);
+        playAdminChime();
+        if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+          const title = /withdrawal/i.test(latest.message)
+            ? "New Withdrawal Request"
+            : /deposit/i.test(latest.message)
+              ? "New Deposit Request"
+              : "Coimax Admin Alert";
+          try { new Notification(title, { body: latest.message }); } catch (_e) {}
+        }
+      }
+      startAdminAlertPoller();
+    } else {
+      stopAdminAlertPoller();
+    }
   }
 
   function playAdminChime() {

@@ -244,13 +244,19 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
     val ledger = repo.getUserLedger(userId)
     val notifs = repo.getUserNotifications(userId)
     val gwPhone = repo.getSavedGatewayPhone(userId)
-    if (seenNotifSeededForUser != userId) {
-      seenNotifIds.clear()
-      seenNotifIds.addAll(notifs.map { it.id })
-      seenNotifSeededForUser = userId
-    } else {
-      seenNotifIds.addAll(notifs.map { it.id })
-    }
+    val newlySeen =
+      if (seenNotifSeededForUser != userId) {
+        seenNotifIds.clear()
+        seenNotifIds.addAll(notifs.map { it.id })
+        seenNotifSeededForUser = userId
+        emptyList()
+      } else {
+        notifs.filter { !it.isRead && seenNotifIds.add(it.id) }.also {
+          seenNotifIds.addAll(notifs.map { n -> n.id })
+        }
+      }
+    val isLiveAdmin =
+      profile.role.equals("admin", ignoreCase = true) && repo.backendMode == BackendMode.SUPABASE_LIVE
     _uiState.update {
       it.copy(
         config = cfg,
@@ -263,10 +269,27 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
         ledger = ledger,
         notifications = notifs,
         savedGatewayPhone = gwPhone,
+        snackMessage = if (isLiveAdmin && newlySeen.isNotEmpty()) newlySeen.first().message else it.snackMessage,
       )
     }
-    if (profile.role.equals("admin", ignoreCase = true) && repo.backendMode == BackendMode.SUPABASE_LIVE) {
+    if (isLiveAdmin && newlySeen.isNotEmpty()) {
+      fireAdminAlertBanners(newlySeen)
+    }
+    if (isLiveAdmin) {
       syncAdminFcmTokenIfNeeded()
+    }
+  }
+
+  private fun fireAdminAlertBanners(incoming: List<NotificationItem>) {
+    val appCtx = getApplication<Application>()
+    incoming.take(3).forEach { n ->
+      val title =
+        when {
+          n.message.contains("Withdrawal", ignoreCase = true) -> "New Withdrawal Request"
+          n.message.contains("Deposit", ignoreCase = true) -> "New Deposit Request"
+          else -> "Coimax Admin Alert"
+        }
+      AdminAlertHelper.showAlert(appCtx, n.id, title, n.message)
     }
   }
 

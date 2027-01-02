@@ -64,6 +64,14 @@ begin
     );
   end loop;
 
+  if not exists (select 1 from public.profiles where id = new.user_id and role = 'admin') then
+    insert into public.notifications (user_id, message)
+    values (
+      new.user_id,
+      'Withdrawal ₹' || round(new.amount)::text || ' request submitted · UPI: ' || coalesce(new.upi_id, '')
+    );
+  end if;
+
   return new;
 end;
 $$;
