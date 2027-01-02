@@ -5,6 +5,8 @@ import com.example.data.local.SessionPreferences
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import java.util.concurrent.TimeUnit
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
@@ -37,10 +39,17 @@ class SupabaseClient(
   val api: SupabaseApi? by lazy {
     if (!isConfigured) return@lazy null
     val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+    val dispatcher =
+      Dispatcher().apply {
+        maxRequests = 32
+        maxRequestsPerHost = 16
+      }
     val client =
       OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(35, TimeUnit.SECONDS)
+        .dispatcher(dispatcher)
+        .connectionPool(ConnectionPool(10, 5, TimeUnit.MINUTES))
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
         .addInterceptor { chain ->
           val req = chain.request()
           val path = req.url.encodedPath

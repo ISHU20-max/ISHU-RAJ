@@ -64,13 +64,42 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import retrofit2.HttpException
+
+data class UserRefreshBundle(
+  val config: AppConfig,
+  val catalogPlans: List<PlanSpec>,
+  val profile: UserProfile,
+  val activePlans: List<ActivePlan>,
+  val referrals: List<ReferralEntry>,
+  val deposits: List<DepositRequest>,
+  val withdrawals: List<WithdrawRequest>,
+  val ledger: List<LedgerEntry>,
+  val notifications: List<NotificationItem>,
+  val savedGatewayPhone: String,
+)
+
+data class AdminRefreshBundle(
+  val overview: AdminOverview,
+  val users: List<AdminUserSummary>,
+  val deposits: List<DepositRequest>,
+  val withdrawals: List<WithdrawRequest>,
+  val config: AppConfig,
+  val catalogPlans: List<PlanSpec>,
+  val gatewayConfig: GatewayConfigStatus?,
+  val gatewayError: String,
+)
 
 class CoimaxRepository(
   private val dao: CoimaxDao,
   private val prefs: SessionPreferences,
   private val supabase: SupabaseClient,
 ) {
+  private val refreshMutex = Mutex()
   val backendMode: BackendMode =
     if (supabase.isConfigured) BackendMode.SUPABASE_LIVE else BackendMode.LOCAL_PREVIEW
 
@@ -143,16 +172,19 @@ class CoimaxRepository(
     return uid
   }
 
-  private suspend fun tryRefreshToken(): Boolean {
-    val rt = prefs.refreshToken ?: return false
-    val api = supabase.api ?: return false
-    return runCatching {
-      val resp = api.refreshSession(SupabaseRefreshBody(rt))
-      val uid = resp.user?.id ?: prefs.supabaseUserId ?: return@runCatching false
-      prefs.saveSupabaseSession(resp.accessToken, resp.refreshToken ?: rt, uid, persist = prefs.getRememberMe())
-      true
-    }.getOrDefault(false)
-  }
+  private suspend fun tryRefreshToken(): Boolean =
+    refreshMutex.withLock {
+      val rt = prefs.refreshToken ?: return@withLock false
+      val api = supabase.api ?: return@withLock false
+      val alreadyRotated =
+        runCatching {
+          val resp = api.refreshSession(SupabaseRefreshBody(rt))
+          val uid = resp.user?.id ?: prefs.supabaseUserId ?: return@runCatching false
+          prefs.saveSupabaseSession(resp.accessToken, resp.refreshToken ?: rt, uid, persist = prefs.getRememberMe())
+          true
+        }.getOrDefault(false)
+      alreadyRotated || (prefs.refreshToken != null && prefs.refreshToken != rt)
+    }
 
   private suspend fun <T> withTokenRetry(block: suspend () -> T): T {
     return try {
@@ -370,6 +402,121 @@ class CoimaxRepository(
   }
 
   // ---- DATA LOAD ----
+  suspend fun loadRefreshBundle(userId: String): UserRefreshBundle =
+    coroutineScope {
+      if (supabase.isConfigured) {
+        val cfgDef = async { getConfig() }
+        val catalogDef = async { getCatalogPlans(includeInactive = true) }
+        val profileRowDef = async {
+          withTokenRetry { supabase.api!!.getProfileById("eq.$userId").firstOrNull() }
+            ?: error("Profile not found on server.")
+        }
+        val stateDef = async {
+          withTokenRetry { supabase.api!!.getUserState("eq.$userId").firstOrNull() }
+        }
+        val accrueDef = async {
+          runCatching { withTokenRetry { supabase.api!!.accrueMyPlanEarnings() } }.getOrNull()
+        }
+        val plansDef = async { getActivePlans(userId) }
+        val refsDef = async { getMyReferrals(userId) }
+        val depsDef = async { getUserDeposits(userId) }
+        val witsDef = async { getUserWithdrawals(userId) }
+        val ledgerDef = async { getUserLedger(userId) }
+        val notifsDef = async { getUserNotifications(userId) }
+        val gwPhoneDef = async { getSavedGatewayPhone(userId) }
+
+        val accrueRes = accrueDef.await()
+        val credited = (accrueRes?.get("credited") as? Number)?.toDouble() ?: 0.0
+
+        val cfg = cfgDef.await()
+        val catalog = catalogDef.await()
+        val profRow = profileRowDef.await()
+        val refs = refsDef.await()
+        val deps = depsDef.await()
+        val wits = witsDef.await()
+        val gwPhone = gwPhoneDef.await()
+
+        val stateRow =
+          if (credited > 0.0) {
+            runCatching { withTokenRetry { supabase.api!!.getUserState("eq.$userId").firstOrNull() } }.getOrNull()
+              ?: stateDef.await()
+          } else {
+            stateDef.await()
+          }
+        val activePlans =
+          if (credited > 0.0) getActivePlans(userId) else plansDef.await()
+        val ledger =
+          if (credited > 0.0) getUserLedger(userId) else ledgerDef.await()
+        val notifs =
+          if (credited > 0.0) getUserNotifications(userId) else notifsDef.await()
+
+        val persistedAvatar = prefs.getAvatarUri(userId).ifBlank {
+          profRow.avatarUrl.ifBlank { AvatarPresets.PRESET_1 }
+        }
+        val profile =
+          UserProfile(
+            id = profRow.id,
+            uid = profRow.uid.ifBlank { "CMX${profRow.id.take(6).uppercase()}" },
+            name = profRow.name,
+            identifier = profRow.email ?: profRow.phone ?: "",
+            role = profRow.role,
+            referralCode = profRow.referralCode,
+            referralsCount = refs.size,
+            referralEarned = refs.filter { it.rewarded }.sumOf { it.rewardAmount },
+            balance = stateRow?.balance ?: 0.0,
+            coinQty = stateRow?.coinQty ?: 0,
+            coinCost = stateRow?.coinCost ?: 0.0,
+            scratchExtra = stateRow?.scratchExtra ?: 0,
+            scratchDay = stateRow?.scratchDay ?: "",
+            scratchUsedToday = stateRow?.scratchUsedToday ?: 0,
+            savedUpi = profRow.savedUpi,
+            phone = profRow.phone.orEmpty(),
+            avatarUri = persistedAvatar,
+          )
+        UserRefreshBundle(
+          config = cfg,
+          catalogPlans = catalog,
+          profile = profile,
+          activePlans = activePlans,
+          referrals = refs,
+          deposits = deps,
+          withdrawals = wits,
+          ledger = ledger,
+          notifications = notifs,
+          savedGatewayPhone = gwPhone,
+        )
+      } else {
+        accruePlanEarningsLocal(userId)
+        val user = dao.getUserById(userId) ?: error("Local user missing.")
+        val refs = dao.getReferralsForInviter(userId).map {
+          ReferralEntry(
+            id = it.id,
+            referredName = it.referredName,
+            referredUid = it.referredUid,
+            rewarded = it.rewarded,
+            rewardAmount = it.rewardAmount,
+            createdAtMs = it.createdAtMs,
+          )
+        }
+        val profile = user.toModel().copy(
+          referralsCount = max(user.referralsCount, refs.size),
+          referralEarned = refs.filter { it.rewarded }.sumOf { it.rewardAmount },
+        )
+        UserRefreshBundle(
+          config = getConfig(),
+          catalogPlans = getCatalogPlans(includeInactive = true),
+          profile = profile,
+          activePlans = getActivePlans(userId),
+          referrals = refs,
+          deposits = getUserDeposits(userId),
+          withdrawals = getUserWithdrawals(userId),
+          ledger = getUserLedger(userId),
+          notifications = getUserNotifications(userId),
+          savedGatewayPhone = getSavedGatewayPhone(userId),
+        )
+      }
+    }
+
   suspend fun loadUserProfile(userId: String): UserProfile {
     if (supabase.isConfigured) {
       return withTokenRetry {
@@ -896,6 +1043,146 @@ class CoimaxRepository(
       runCatching { supabase.api!!.getAllProfiles().associateBy { it.id } }.getOrDefault(emptyMap())
     } else {
       emptyMap()
+    }
+
+  suspend fun loadAdminBundle(): AdminRefreshBundle =
+    coroutineScope {
+      if (supabase.isConfigured) {
+        val profilesDef = async {
+          runCatching { withTokenRetry { supabase.api!!.getAllProfiles() } }.getOrDefault(emptyList())
+        }
+        val statesDef = async {
+          runCatching { withTokenRetry { supabase.api!!.getAllUserStates() } }.getOrDefault(emptyList())
+        }
+        val allPlansDef = async {
+          runCatching { withTokenRetry { supabase.api!!.getAllUserPlans() } }.getOrDefault(emptyList())
+        }
+        val rawDepsDef = async {
+          runCatching { withTokenRetry { supabase.api!!.getDeposits(null) } }.getOrDefault(emptyList())
+        }
+        val rawWitsDef = async {
+          runCatching { withTokenRetry { supabase.api!!.getWithdrawals(null) } }.getOrDefault(emptyList())
+        }
+        val overviewDef = async {
+          runCatching { withTokenRetry { supabase.api!!.adminGetOverview() } }.getOrNull()
+        }
+        val cfgDef = async { getConfig() }
+        val catalogDef = async { getCatalogPlans(includeInactive = true) }
+        val gwDef = async { getGatewayConfig() }
+
+        val profiles = profilesDef.await()
+        val profilesMap = profiles.associateBy { it.id }
+        val states = statesDef.await().associateBy { it.userId }
+        val plansByUser = allPlansDef.await().groupBy { it.userId }
+        val refCounts = profiles.filter { !it.referredBy.isNullOrBlank() }.groupingBy { it.referredBy!! }.eachCount()
+
+        val deps = rawDepsDef.await().map {
+          val p = profilesMap[it.userId]
+          DepositRequest(
+            id = it.id,
+            userId = it.userId,
+            userUid = p?.uid?.ifBlank { "CMX${it.userId.take(6).uppercase()}" } ?: "CMX${it.userId.take(6).uppercase()}",
+            userName = p?.name ?: "Member",
+            amount = it.amount,
+            utr = it.utr,
+            status = RequestStatus.fromRaw(it.status),
+            createdAtMs = CoimaxFormat.parseIsoToMs(it.createdAt),
+          )
+        }
+        val wits = rawWitsDef.await().map {
+          val p = profilesMap[it.userId]
+          WithdrawRequest(
+            id = it.id,
+            userId = it.userId,
+            userUid = p?.uid?.ifBlank { "CMX${it.userId.take(6).uppercase()}" } ?: "CMX${it.userId.take(6).uppercase()}",
+            userName = p?.name ?: "Member",
+            amount = it.amount,
+            upiId = it.upiId,
+            status = RequestStatus.fromRaw(it.status),
+            createdAtMs = CoimaxFormat.parseIsoToMs(it.createdAt),
+          )
+        }
+        val depsByUser = deps.filter { it.status == RequestStatus.APPROVED }.groupBy { it.userId }
+        val witsByUser = wits.filter { it.status == RequestStatus.APPROVED }.groupBy { it.userId }
+        val users = profiles.map { p ->
+          val st = states[p.id]
+          val userPlans = plansByUser[p.id].orEmpty().map {
+            ActivePlan(
+              id = it.id,
+              userId = it.userId,
+              planId = it.planId.orEmpty(),
+              category = PlanCategory.fromRaw(it.category),
+              planAmount = it.planAmount.roundToInt(),
+              planName = it.planName,
+              dailyRate = it.dailyRate,
+              totalDays = it.totalDays,
+              daysCredited = it.daysCredited,
+              durationValue = it.durationValue ?: it.totalDays,
+              durationUnit = DurationUnit.fromRaw(it.durationUnit),
+              durationSeconds = it.durationSeconds ?: (it.totalDays * 86_400L),
+              imageUrl = it.imageUrl.orEmpty(),
+              startedAtMs = CoimaxFormat.parseIsoToMs(it.startedAt),
+            )
+          }
+          AdminUserSummary(
+            id = p.id,
+            uid = p.uid.ifBlank { "CMX${p.id.take(6).uppercase()}" },
+            name = p.name,
+            email = p.email ?: p.phone ?: "",
+            role = p.role,
+            balance = st?.balance ?: 0.0,
+            coinQty = st?.coinQty ?: 0,
+            savedUpi = p.savedUpi,
+            referralCode = p.referralCode,
+            referralsCount = refCounts[p.id] ?: 0,
+            activePlans = userPlans,
+            totalDeposited = depsByUser[p.id].orEmpty().sumOf { it.amount },
+            totalWithdrawn = witsByUser[p.id].orEmpty().sumOf { it.amount },
+          )
+        }
+        val liveStats = overviewDef.await()
+        val overview =
+          AdminOverview(
+            totalUsers = liveStats?.totalUsers ?: profiles.size,
+            pendingDeposits = deps.count { it.status == RequestStatus.PENDING },
+            pendingWithdrawals = wits.count { it.status == RequestStatus.PENDING },
+            activePlans = liveStats?.activePlans ?: plansByUser.values.sumOf { it.size },
+            totalApprovedDeposits = deps.filter { it.status == RequestStatus.APPROVED }.sumOf { it.amount },
+          )
+        val gwResult = gwDef.await()
+        AdminRefreshBundle(
+          overview = overview,
+          users = users,
+          deposits = deps,
+          withdrawals = wits,
+          config = cfgDef.await(),
+          catalogPlans = catalogDef.await(),
+          gatewayConfig = gwResult.getOrNull(),
+          gatewayError =
+            if (gwResult.isFailure) "Run upgrade_v2_10_gateway_keys.sql in Supabase to manage API keys." else "",
+        )
+      } else {
+        val deps = getAllDepositsAdmin()
+        val wits = getAllWithdrawalsAdmin()
+        val overview =
+          AdminOverview(
+            totalUsers = dao.countUsers(),
+            pendingDeposits = deps.count { it.status == RequestStatus.PENDING },
+            pendingWithdrawals = wits.count { it.status == RequestStatus.PENDING },
+            activePlans = dao.countAllPlans(),
+            totalApprovedDeposits = deps.filter { it.status == RequestStatus.APPROVED }.sumOf { it.amount },
+          )
+        AdminRefreshBundle(
+          overview = overview,
+          users = getAllUsersAdmin(),
+          deposits = deps,
+          withdrawals = wits,
+          config = getConfig(),
+          catalogPlans = getCatalogPlans(includeInactive = true),
+          gatewayConfig = null,
+          gatewayError = "",
+        )
+      }
     }
 
   suspend fun getAdminOverview(): AdminOverview {

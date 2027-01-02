@@ -1148,9 +1148,9 @@
   async function refreshUserData() {
     if (!sb || !state.user) return;
     const uid = state.user.id;
-    await sb.rpc("accrue_my_plan_earnings").then(() => {}).catch(() => {});
 
-    const [cfgR, plansR, profR, stR, apR, depR, witR, ledR, refR, notifR] = await Promise.all([
+    const [accrueR, cfgR, plansR, profR, stR, apR, depR, witR, ledR, refR, notifR] = await Promise.all([
+      sb.rpc("accrue_my_plan_earnings").then((r) => r, () => ({ data: null })),
       sb.from("app_config").select("*").eq("id", 1).maybeSingle(),
       sb.from("plans").select("*").order("sort_order", { ascending: true }).order("amount", { ascending: true }),
       sb.from("profiles").select("*").eq("id", uid).maybeSingle(),
@@ -1163,16 +1163,30 @@
       sb.from("notifications").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(50),
     ]);
 
+    const credited = Number((accrueR && accrueR.data && accrueR.data.credited) || 0);
+    let finalStR = stR;
+    let finalApR = apR;
+    let finalLedR = ledR;
+    let finalNotifR = notifR;
+    if (credited > 0) {
+      [finalStR, finalApR, finalLedR, finalNotifR] = await Promise.all([
+        sb.from("user_state").select("*").eq("user_id", uid).maybeSingle(),
+        sb.from("user_plans").select("*").eq("user_id", uid).order("started_at", { ascending: false }),
+        sb.from("ledger").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(100),
+        sb.from("notifications").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(50),
+      ]);
+    }
+
     if (cfgR.data) state.appConfig = Object.assign({}, state.appConfig, cfgR.data);
     state.catalogPlans = plansR.data || [];
     state.profile = profR.data || { id: uid, email: state.user.email };
-    state.userState = stR.data || { balance: 0, coin_qty: 0 };
-    state.activePlans = apR.data || [];
+    state.userState = finalStR.data || { balance: 0, coin_qty: 0 };
+    state.activePlans = finalApR.data || [];
     state.deposits = depR.data || [];
     state.withdrawals = witR.data || [];
-    state.ledger = ledR.data || [];
+    state.ledger = finalLedR.data || [];
     state.referrals = refR.data || [];
-    state.notifications = notifR.data || [];
+    state.notifications = finalNotifR.data || [];
     let newAdminAlerts = [];
     if (state.seenNotifsSeededFor !== uid) {
       state.seenNotifIds = new Set(state.notifications.map((n) => n.id));
@@ -1480,8 +1494,11 @@
       showAuth();
       return;
     }
-    await loadPublicConfig();
-    const { data } = await sb.auth.getSession();
+    const [, sessionRes] = await Promise.all([
+      loadPublicConfig().catch(() => {}),
+      sb.auth.getSession(),
+    ]);
+    const data = sessionRes && sessionRes.data;
     if (data && data.session && data.session.user) {
       state.user = data.session.user;
       await refreshUserData();

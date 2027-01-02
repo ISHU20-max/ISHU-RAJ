@@ -33,6 +33,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -234,16 +235,9 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   private suspend fun refreshAllForUser(userId: String) {
-    val cfg = repo.getConfig()
-    val plansCatalog = repo.getCatalogPlans(includeInactive = true)
-    val profile = repo.loadUserProfile(userId)
-    val plans = repo.getActivePlans(userId)
-    val refs = repo.getMyReferrals(userId)
-    val deps = repo.getUserDeposits(userId)
-    val wits = repo.getUserWithdrawals(userId)
-    val ledger = repo.getUserLedger(userId)
-    val notifs = repo.getUserNotifications(userId)
-    val gwPhone = repo.getSavedGatewayPhone(userId)
+    val bundle = repo.loadRefreshBundle(userId)
+    val notifs = bundle.notifications
+    val profile = bundle.profile
     val newlySeen =
       if (seenNotifSeededForUser != userId) {
         seenNotifIds.clear()
@@ -259,16 +253,16 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
       profile.role.equals("admin", ignoreCase = true) && repo.backendMode == BackendMode.SUPABASE_LIVE
     _uiState.update {
       it.copy(
-        config = cfg,
-        catalogPlans = plansCatalog,
+        config = bundle.config,
+        catalogPlans = bundle.catalogPlans,
         user = profile,
-        activePlans = plans,
-        referrals = refs,
-        deposits = deps,
-        withdrawals = wits,
-        ledger = ledger,
+        activePlans = bundle.activePlans,
+        referrals = bundle.referrals,
+        deposits = bundle.deposits,
+        withdrawals = bundle.withdrawals,
+        ledger = bundle.ledger,
         notifications = notifs,
-        savedGatewayPhone = gwPhone,
+        savedGatewayPhone = bundle.savedGatewayPhone,
         snackMessage = if (isLiveAdmin && newlySeen.isNotEmpty()) newlySeen.first().message else it.snackMessage,
       )
     }
@@ -340,12 +334,17 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
   fun refreshAll() {
     val userId = _uiState.value.user?.id ?: return
     if (_uiState.value.isRefreshing) return
+    val alsoRefreshAdmin = _uiState.value.isAdminUnlocked
     viewModelScope.launch {
       _uiState.update { it.copy(isRefreshing = true) }
       runCatching {
-        refreshAllForUser(userId)
-        if (_uiState.value.isAdminUnlocked) {
-          refreshAdminDataInternal()
+        if (alsoRefreshAdmin) {
+          coroutineScope {
+            launch { refreshAllForUser(userId) }
+            launch { refreshAdminDataInternal() }
+          }
+        } else {
+          refreshAllForUser(userId)
         }
       }.onFailure { e ->
         _uiState.update { it.copy(snackMessage = CoimaxErrorSanitizer.friendlyMessage(e)) }
@@ -899,29 +898,17 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   private suspend fun refreshAdminDataInternal() {
-    val overview = repo.getAdminOverview()
-    val users = repo.getAllUsersAdmin()
-    val deps = repo.getAllDepositsAdmin()
-    val wits = repo.getAllWithdrawalsAdmin()
-    val cfg = repo.getConfig()
-    val plans = repo.getCatalogPlans(includeInactive = true)
-    var gwCfg = _uiState.value.gatewayConfig
-    var gwErr = ""
-    if (repo.backendMode == BackendMode.SUPABASE_LIVE) {
-      repo.getGatewayConfig()
-        .onSuccess { gwCfg = it }
-        .onFailure { gwErr = "Run upgrade_v2_10_gateway_keys.sql in Supabase to manage API keys." }
-    }
+    val bundle = repo.loadAdminBundle()
     _uiState.update {
       it.copy(
-        adminOverview = overview,
-        adminUsers = users,
-        adminDeposits = deps,
-        adminWithdrawals = wits,
-        config = cfg,
-        catalogPlans = plans,
-        gatewayConfig = gwCfg,
-        gatewayError = gwErr,
+        adminOverview = bundle.overview,
+        adminUsers = bundle.users,
+        adminDeposits = bundle.deposits,
+        adminWithdrawals = bundle.withdrawals,
+        config = bundle.config,
+        catalogPlans = bundle.catalogPlans,
+        gatewayConfig = bundle.gatewayConfig ?: it.gatewayConfig,
+        gatewayError = bundle.gatewayError,
       )
     }
   }
