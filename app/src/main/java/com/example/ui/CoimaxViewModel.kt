@@ -75,6 +75,7 @@ data class CoimaxUiState(
   val adminWithdrawals: List<WithdrawRequest> = emptyList(),
   val gatewayConfig: GatewayConfigStatus = GatewayConfigStatus(),
   val gatewayError: String = "",
+  val savedGatewayPhone: String = "",
   // Transient banner / rich modal popup
   val snackMessage: String? = null,
   val richPopup: RichPopupState? = null,
@@ -238,6 +239,7 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
     val wits = repo.getUserWithdrawals(userId)
     val ledger = repo.getUserLedger(userId)
     val notifs = repo.getUserNotifications(userId)
+    val gwPhone = repo.getSavedGatewayPhone(userId)
     _uiState.update {
       it.copy(
         config = cfg,
@@ -249,6 +251,7 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
         withdrawals = wits,
         ledger = ledger,
         notifications = notifs,
+        savedGatewayPhone = gwPhone,
       )
     }
   }
@@ -1139,9 +1142,15 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
     val portalUrl = _uiState.value.config.webPortalUrl.trim()
     viewModelScope.launch {
       _uiState.update { it.copy(isBusy = true) }
+      val cleanDigits = customerPhone.filter { it.isDigit() }
+      val normalizedPhone = if (cleanDigits.length >= 10) cleanDigits.takeLast(10) else ""
+      if (normalizedPhone.length == 10) {
+        repo.saveGatewayPhone(user.id, normalizedPhone)
+        _uiState.update { it.copy(savedGatewayPhone = normalizedPhone) }
+      }
       repo.createGatewayPayin(
         amount = amount,
-        customerPhone = customerPhone,
+        customerPhone = normalizedPhone.ifBlank { customerPhone },
         customerName = user.name,
         customerEmail = email,
         returnUrl = portalUrl,

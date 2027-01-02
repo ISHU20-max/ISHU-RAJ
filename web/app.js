@@ -486,6 +486,20 @@
     const payNote = `CMX${uidShort}${String(Date.now()).slice(-4)}`;
     const presets = [100, 300, 500, 1000, 2000, 5000, 10000].filter((v) => v >= min && v <= max).slice(0, 6);
 
+    const gwUserKey = `coimax_gw_phone_${(state.user && state.user.id) || (state.profile && state.profile.id) || "anon"}`;
+    const resolveAutoPhone = () => {
+      try {
+        const cached = String(localStorage.getItem(gwUserKey) || "").replace(/\D/g, "");
+        if (cached.length >= 10) return cached.slice(-10);
+      } catch (_e) {}
+      const profPhone = String((state.profile && state.profile.phone) || "").replace(/\D/g, "");
+      if (profPhone.length >= 10) return profPhone.slice(-10);
+      const upiPrefix = String((state.profile && state.profile.saved_upi) || "").trim().split("@")[0];
+      if (/^[6-9]\d{9}$/.test(upiPrefix)) return upiPrefix;
+      return "";
+    };
+    const autoPhone = resolveAutoPhone();
+
     showModal(`
       <div class="modal-hdr"><h3>Deposit Funds</h3><button class="close-btn" id="mClose" type="button">✕</button></div>
       <p class="modal-sub" style="font-size:12.5px;line-height:1.45;margin-bottom:10px;">
@@ -501,10 +515,6 @@
       <div class="field">
         <label for="depAmt">Amount (${rupee(min)} – ${rupee(max)})</label>
         <input id="depAmt" type="number" inputmode="numeric" min="${min}" max="${max}" value="${defaultAmt}" placeholder="Enter amount" />
-      </div>
-      <div class="field">
-        <label for="depPhone">Mobile Number (for Online Gateway)</label>
-        <input id="depPhone" type="tel" inputmode="numeric" maxlength="10" value="${esc(String((state.profile && state.profile.phone) || "").replace(/\D/g, "").slice(-10))}" placeholder="10-digit mobile number" />
       </div>
       <button id="depGatewayApiBtn" type="button" class="btn btn-gold" style="margin-bottom:8px;">
         ⚡ Pay Online (Instant UPI Gateway)
@@ -599,29 +609,28 @@
     if ($("depGatewayApiBtn")) {
       $("depGatewayApiBtn").addEventListener("click", async () => {
         const amt = Number($("depAmt").value || 0);
-        const phone = String(($("depPhone") && $("depPhone").value) || "").replace(/\D/g, "");
         if (amt < min || amt > max) return toast(`Enter amount between ${rupee(min)} and ${rupee(max)}.`);
-        if (phone.length !== 10) return toast("Enter a valid 10-digit mobile number for online gateway.");
         if (!sb) return toast("Website is not connected yet.");
         const btn = $("depGatewayApiBtn");
         btn.disabled = true;
         btn.textContent = "Creating payment order…";
         try {
+          const bodyPayload = {
+            amount: amt,
+            customer_name: (state.profile && state.profile.name) || "Coimax User",
+            customer_email: (state.profile && state.profile.email) || (state.user && state.user.email) || "",
+            return_url: window.location.href.split("?")[0],
+          };
+          if (autoPhone) bodyPayload.customer_phone = autoPhone;
           const { data, error } = await sb.functions.invoke("gateway-payin", {
-            body: {
-              amount: amt,
-              customer_phone: phone,
-              customer_name: (state.profile && state.profile.name) || "Coimax User",
-              customer_email: (state.profile && state.profile.email) || (state.user && state.user.email) || "",
-              return_url: window.location.href.split("?")[0],
-            },
+            body: bodyPayload,
           });
           if (error) {
             let msg = "Online gateway is currently paused. Use QR or UPI below.";
             try {
               if (error.context && typeof error.context.json === "function") {
                 const payload = await error.context.json();
-                if (payload && payload.error) msg = payload.error;
+                if (payload && (payload.error || payload.message)) msg = payload.error || payload.message;
               } else if (error.message) {
                 msg = error.message;
               }

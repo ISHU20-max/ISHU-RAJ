@@ -180,6 +180,7 @@ data class UserProfile(
   val scratchDay: String = "",
   val scratchUsedToday: Int = 0,
   val savedUpi: String = "",
+  val phone: String = "",
   val avatarUri: String = AvatarPresets.PRESET_1,
 )
 

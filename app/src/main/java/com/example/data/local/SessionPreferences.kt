@@ -37,6 +37,7 @@ class SessionPreferences(private val context: Context) {
 
   private fun avatarKey(userId: String) = stringPreferencesKey("avatar_$userId")
   private fun readNotifKey(userId: String) = stringSetPreferencesKey("read_notifs_$userId")
+  private fun gatewayPhoneKey(userId: String) = stringPreferencesKey("gw_phone_$userId")
 
   private fun getOrCreateKey(): SecretKey? = runCatching {
     val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
@@ -158,6 +159,17 @@ class SessionPreferences(private val context: Context) {
     context.coimaxPrefs.edit { prefs ->
       if (uri.isBlank()) prefs.remove(avatarKey(userId))
       else prefs[avatarKey(userId)] = uri
+    }
+  }
+
+  suspend fun getGatewayPhone(userId: String): String =
+    context.coimaxPrefs.data.map { it[gatewayPhoneKey(userId)].orEmpty() }.first()
+
+  suspend fun setGatewayPhone(userId: String, phone: String) {
+    val clean = phone.filter { it.isDigit() }.takeLast(10)
+    context.coimaxPrefs.edit { prefs ->
+      if (clean.length == 10) prefs[gatewayPhoneKey(userId)] = clean
+      else prefs.remove(gatewayPhoneKey(userId))
     }
   }
 

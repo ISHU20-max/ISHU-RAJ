@@ -395,6 +395,7 @@ class CoimaxRepository(
           scratchDay = state?.scratchDay ?: "",
           scratchUsedToday = state?.scratchUsedToday ?: 0,
           savedUpi = profile.savedUpi,
+          phone = profile.phone.orEmpty(),
           avatarUri = persistedAvatar,
         )
       }
@@ -1392,6 +1393,10 @@ class CoimaxRepository(
     withTokenRetry { supabase.api!!.adminClearGatewayKeys().toModel() }
   }
 
+  suspend fun getSavedGatewayPhone(userId: String): String = prefs.getGatewayPhone(userId)
+
+  suspend fun saveGatewayPhone(userId: String, phone: String) = prefs.setGatewayPhone(userId, phone)
+
   suspend fun createGatewayPayin(
     amount: Double,
     customerPhone: String,
@@ -1402,7 +1407,6 @@ class CoimaxRepository(
     require(supabase.isConfigured) { "Live Supabase connection required for online gateway." }
     val digits = customerPhone.filter { it.isDigit() }
     val cleanPhone = if (digits.length >= 10) digits.takeLast(10) else ""
-    require(cleanPhone.length == 10) { "Enter a valid 10-digit mobile number." }
 
     val resp = try {
       withTokenRetry {
@@ -1418,7 +1422,9 @@ class CoimaxRepository(
       }
     } catch (e: HttpException) {
       val errText = runCatching { e.response()?.errorBody()?.string().orEmpty() }.getOrDefault("")
-      val serverMsg = Regex("\"error\"\\s*:\\s*\"([^\"]+)\"").find(errText)?.groupValues?.getOrNull(1)
+      val serverMsg =
+        Regex("\"error\"\\s*:\\s*\"([^\"]+)\"").find(errText)?.groupValues?.getOrNull(1)
+          ?: Regex("\"message\"\\s*:\\s*\"([^\"]+)\"").find(errText)?.groupValues?.getOrNull(1)
       when {
         e.code() == 503 -> error(serverMsg ?: "Online gateway is currently paused. Use QR or UPI above.")
         !serverMsg.isNullOrBlank() -> error(serverMsg)

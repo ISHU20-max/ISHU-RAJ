@@ -256,9 +256,13 @@ private fun CoimaxApp(vm: CoimaxViewModel, state: CoimaxUiState) {
     }
 
     if (showDeposit && state.user != null) {
+      val currentUser = state.user!!
+      val knownPhone = state.savedGatewayPhone.ifBlank { currentUser.phone }
       DepositDialog(
         config = state.config,
-        userUid = state.user!!.uid,
+        userUid = currentUser.uid,
+        knownPhone = knownPhone,
+        savedUpi = currentUser.savedUpi,
         isBusy = state.isBusy,
         isLiveBackend = state.backendMode == com.example.data.model.BackendMode.SUPABASE_LIVE,
         onCreateGatewayPayin = vm::createGatewayPayin,

@@ -170,6 +170,8 @@ object UpiPaymentHelper {
 fun DepositDialog(
   config: AppConfig,
   userUid: String,
+  knownPhone: String = "",
+  savedUpi: String = "",
   isBusy: Boolean,
   isLiveBackend: Boolean = false,
   onCreateGatewayPayin: ((Double, String, (Result<Pair<String, String>>) -> Unit) -> Unit)? = null,
@@ -181,8 +183,17 @@ fun DepositDialog(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val presets = listOf(300, 1000, 5000, 20000, 50000, 100000)
+  val autoPhone = remember(knownPhone, savedUpi) {
+    val cleanKnown = knownPhone.filter { it.isDigit() }
+    val fromKnown = if (cleanKnown.length >= 10) cleanKnown.takeLast(10) else ""
+    if (fromKnown.length == 10) {
+      fromKnown
+    } else {
+      val upiPrefix = savedUpi.trim().substringBefore("@")
+      if (upiPrefix.matches(Regex("^[6-9]\\d{9}$"))) upiPrefix else ""
+    }
+  }
   var amountText by remember { mutableStateOf("1000") }
-  var phoneText by remember { mutableStateOf("") }
   var utrText by remember { mutableStateOf("") }
   var gatewayOrderRef by remember { mutableStateOf("") }
   val paymentNote = remember(userUid) { DynamicQrHelper.generatePaymentNote(userUid) }
@@ -501,25 +512,6 @@ fun DepositDialog(
           }
           if (isLiveBackend && onCreateGatewayPayin != null) {
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-              value = phoneText,
-              onValueChange = { phoneText = it.filter { ch -> ch.isDigit() }.take(10); localError = "" },
-              label = { Text("Mobile Number (for Online Gateway)") },
-              placeholder = { Text("10-digit number") },
-              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-              singleLine = true,
-              shape = RoundedCornerShape(14.dp),
-              colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = glass.inputBg,
-                focusedContainerColor = glass.inputBg,
-                unfocusedBorderColor = glass.border,
-                focusedBorderColor = SkyPrimary,
-                focusedTextColor = glass.titleText,
-                unfocusedTextColor = glass.titleText,
-              ),
-              modifier = Modifier.fillMaxWidth().testTag("gateway_phone_input"),
-            )
-            Spacer(Modifier.height(6.dp))
             GradientButton(
               text = if (isBusy) "Creating Order..." else "Pay Online (Instant UPI Gateway)",
               isGold = true,
@@ -530,12 +522,8 @@ fun DepositDialog(
                   localError = "Enter amount between ₹${config.minDep.toInt()} and ₹${config.maxDep.toInt()}."
                   return@GradientButton
                 }
-                if (phoneText.length != 10) {
-                  localError = "Enter a valid 10-digit mobile number for online gateway."
-                  return@GradientButton
-                }
                 localError = ""
-                onCreateGatewayPayin(parsedAmount, phoneText) { result ->
+                onCreateGatewayPayin(parsedAmount, autoPhone) { result ->
                   result.onSuccess { (checkoutUrl, orderRef) ->
                     gatewayOrderRef = orderRef
                     if (checkoutUrl.startsWith("https://", ignoreCase = true)) {

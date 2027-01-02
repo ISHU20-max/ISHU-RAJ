@@ -119,9 +119,6 @@ Deno.serve(async (req: Request) => {
 
     const rawPhone = String(body?.customer_phone ?? profile?.phone ?? "").replace(/\D/g, "");
     const customerPhone = rawPhone.length >= 10 ? rawPhone.slice(-10) : "";
-    if (!/^\d{10}$/.test(customerPhone)) {
-      return json(req, { error: "A valid 10-digit customer phone number is required" }, 400);
-    }
 
     const { data: gwRow } = await service
       .from("payment_gateway_secrets")
@@ -163,9 +160,9 @@ Deno.serve(async (req: Request) => {
       currency: "INR",
       method: "upi",
       customer_name: customerName,
-      customer_phone: customerPhone,
       callback_url: callbackUrl,
     };
+    if (/^\d{10}$/.test(customerPhone)) orderData.customer_phone = customerPhone;
     if (customerEmail) orderData.customer_email = customerEmail;
     if (returnUrl) orderData.return_url = returnUrl;
 
