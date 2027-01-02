@@ -286,6 +286,7 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
       val title =
         when {
           n.message.contains("Withdrawal", ignoreCase = true) -> "New Withdrawal Request"
+          n.message.contains("Online Deposit", ignoreCase = true) && n.message.contains("update", ignoreCase = true) -> "Online Deposit Update"
           n.message.contains("Deposit", ignoreCase = true) -> "New Deposit Request"
           else -> "Coimax Admin Alert"
         }
@@ -309,7 +310,7 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
   private fun startAdminAlertPoller() {
     viewModelScope.launch {
       while (true) {
-        delay(10_000L)
+        delay(5_000L)
         val state = _uiState.value
         val activeUser = state.user ?: continue
         if (state.backendMode != BackendMode.SUPABASE_LIVE) continue
@@ -326,16 +327,7 @@ class CoimaxViewModel(application: Application) : AndroidViewModel(application) 
           val incoming = fresh.filter { !it.isRead && seenNotifIds.add(it.id) }
           if (incoming.isNotEmpty()) {
             _uiState.update { it.copy(notifications = fresh, snackMessage = incoming.first().message) }
-            val appCtx = getApplication<Application>()
-            incoming.take(3).forEach { n ->
-              val title =
-                when {
-                  n.message.contains("Withdrawal", ignoreCase = true) -> "New Withdrawal Request"
-                  n.message.contains("Deposit", ignoreCase = true) -> "New Deposit Request"
-                  else -> "Coimax Admin Alert"
-                }
-              AdminAlertHelper.showAlert(appCtx, n.id, title, n.message)
-            }
+            fireAdminAlertBanners(incoming)
             if (state.isAdminUnlocked) {
               refreshAdminDataInternal()
             }

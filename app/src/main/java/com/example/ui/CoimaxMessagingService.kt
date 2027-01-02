@@ -13,6 +13,11 @@ import kotlinx.coroutines.launch
 class CoimaxMessagingService : FirebaseMessagingService() {
   private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+  override fun onCreate() {
+    super.onCreate()
+    AdminAlertHelper.ensureChannel(applicationContext)
+  }
+
   override fun onNewToken(token: String) {
     super.onNewToken(token)
     val clean = token.trim()

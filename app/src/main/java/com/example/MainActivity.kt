@@ -58,6 +58,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.model.PlanSpec
+import com.example.ui.AdminAlertHelper
 import com.example.ui.CoimaxUiState
 import com.example.ui.CoimaxViewModel
 import com.example.ui.components.AnimatedDotsLoader
@@ -106,6 +107,7 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    AdminAlertHelper.ensureChannel(this)
     setContent {
       val vm: CoimaxViewModel = viewModel()
       val state by vm.uiState.collectAsStateWithLifecycle()

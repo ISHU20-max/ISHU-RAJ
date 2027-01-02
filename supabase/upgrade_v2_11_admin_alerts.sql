@@ -118,6 +118,51 @@ begin
 end;
 $$;
 
+create or replace function public.notify_admins_on_gateway_webhook()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_name text := 'Member';
+  v_uid text := '';
+  v_status text := '';
+  v_admin record;
+begin
+  if new.kind <> 'payin' then
+    return new;
+  end if;
+  if coalesce(new.raw_status, '') not like 'wh_%' then
+    return new;
+  end if;
+  if new.raw_status is not distinct from old.raw_status then
+    return new;
+  end if;
+
+  v_status := coalesce(nullif(trim(replace(new.raw_status, 'wh_', '')), ''), 'updated');
+
+  select coalesce(nullif(trim(name), ''), 'Member'), coalesce(uid, '')
+    into v_name, v_uid
+  from public.profiles
+  where id = new.user_id;
+
+  for v_admin in
+    select id from public.profiles where role = 'admin'
+  loop
+    insert into public.notifications (user_id, message)
+    values (
+      v_admin.id,
+      'Online Deposit ₹' || round(new.amount)::text || ' update (' || v_status || ') by ' || v_name ||
+      case when v_uid <> '' then ' (' || v_uid || ')' else '' end ||
+      ' · Ref: ' || coalesce(new.order_ref, '')
+    );
+  end loop;
+
+  return new;
+end;
+$$;
+
 do $$
 begin
   if to_regclass('public.payment_gateway_orders') is not null then
@@ -126,6 +171,12 @@ begin
       after insert on public.payment_gateway_orders
       for each row
       execute function public.notify_admins_on_gateway_order();
+
+    drop trigger if exists trg_notify_admins_gateway_webhook on public.payment_gateway_orders;
+    create trigger trg_notify_admins_gateway_webhook
+      after update of raw_status on public.payment_gateway_orders
+      for each row
+      execute function public.notify_admins_on_gateway_webhook();
   end if;
 end;
 $$;

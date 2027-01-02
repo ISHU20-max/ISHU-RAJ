@@ -1194,9 +1194,11 @@
         if (typeof Notification !== "undefined" && Notification.permission === "granted") {
           const title = /withdrawal/i.test(latest.message)
             ? "New Withdrawal Request"
-            : /deposit/i.test(latest.message)
-              ? "New Deposit Request"
-              : "Coimax Admin Alert";
+            : /online deposit.*update/i.test(latest.message)
+              ? "Online Deposit Update"
+              : /deposit/i.test(latest.message)
+                ? "New Deposit Request"
+                : "Coimax Admin Alert";
           try { new Notification(title, { body: latest.message }); } catch (_e) {}
         }
       }
@@ -1253,14 +1255,16 @@
           if (typeof Notification !== "undefined" && Notification.permission === "granted") {
             const title = /withdrawal/i.test(latest.message)
               ? "New Withdrawal Request"
-              : /deposit/i.test(latest.message)
-                ? "New Deposit Request"
-                : "Coimax Admin Alert";
+              : /online deposit.*update/i.test(latest.message)
+                ? "Online Deposit Update"
+                : /deposit/i.test(latest.message)
+                  ? "New Deposit Request"
+                  : "Coimax Admin Alert";
             try { new Notification(title, { body: latest.message }); } catch (_e) {}
           }
         }
       } catch (_e) {}
-    }, 10000);
+    }, 5000);
   }
 
   function stopAdminAlertPoller() {
