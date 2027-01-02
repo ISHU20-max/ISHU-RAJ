@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "618317119821",
+    "project_id": "coimax",
+    "storage_bucket": "coimax.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:618317119821:android:6a48490de3fbf78c9c3704",
+        "android_client_info": {
+          "package_name": "com.aistudio.coimax.qxrptm"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB-dREQoMX7C5EKD2aZo6WiA0WTJbiOKHM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
